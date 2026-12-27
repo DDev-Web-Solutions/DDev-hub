@@ -13,9 +13,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Push to Personal Mirror Repo
         env:
           TOKEN: ${{ secrets.PERSONAL_REPO_TOKEN }}
         run: |
-          git push --force https://x-access-token:${TOKEN}@github.com/ddev-general/ddev-hub-mirror.git HEAD:main
+          if [ -z "$TOKEN" ]; then
+            echo "ERROR: PERSONAL_REPO_TOKEN secret is empty or not accessible by this repo."
+            exit 1
+          fi
+          git push --force "https://x-access-token:${TOKEN}@github.com/ddev-general/ddev-hub-mirror.git" HEAD:main
