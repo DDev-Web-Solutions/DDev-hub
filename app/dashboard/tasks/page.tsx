@@ -23,7 +23,7 @@ export default async function TasksPage() {
     supabase
       .from("tasks")
       .select(
-        "id, title, description, project, status, priority, due_date, doc_url, assignee_id, assignee:team_members!tasks_assignee_id_fkey(full_name)"
+        "id, title, description, project, status, priority, due_date, doc_url, assignee_id, created_by, review_comment, assignee:team_members!tasks_assignee_id_fkey(full_name), creator:team_members!tasks_created_by_fkey(role)"
       )
       .order("created_at", { ascending: false }),
     supabase

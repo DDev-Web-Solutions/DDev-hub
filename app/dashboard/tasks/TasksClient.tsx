@@ -2,7 +2,8 @@
 
 import { useState, useRef } from "react";
 import { Trash2, ExternalLink } from "lucide-react";
-import { createTask, updateTaskStatus, deleteTask } from "./actions";
+import { createTask, deleteTask } from "./actions";
+import { TaskControls } from "@/components/TaskControls";
 
 type Member = {
   id: string;
@@ -20,10 +21,13 @@ type Task = {
   due_date: string | null;
   doc_url: string | null;
   assignee_id: string | null;
+  created_by: string | null;
+  review_comment: string | null;
   assignee?: { full_name: string } | null;
+  creator?: { role: string } | null;
 };
 
-const STATUS_OPTIONS = ["todo", "in_progress", "review", "done"];
+const STATUS_OPTIONS = ["todo", "in_progress", "review", "redo", "done"];
 
 export default function TasksClient({
   tasks,
@@ -56,12 +60,6 @@ export default function TasksClient({
     } else {
       formRef.current?.reset();
     }
-  };
-
-  const handleStatusChange = async (taskId: string, newStatus: string) => {
-    setError("");
-    const res = await updateTaskStatus(taskId, newStatus);
-    if (res?.error) setError(res.error);
   };
 
   const handleDelete = async (taskId: string) => {
@@ -167,7 +165,9 @@ export default function TasksClient({
             onClick={() => setFilter(status)}
             className={`px-3 py-1.5 rounded-lg text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
               filter === status
-                ? "bg-volt text-ink font-medium"
+                ? status === "redo"
+                  ? "bg-red-500 text-white font-medium"
+                  : "bg-volt text-ink font-medium"
                 : "bg-panel border border-line text-mute hover:text-chalk"
             }`}
           >
@@ -183,13 +183,16 @@ export default function TasksClient({
         ) : (
           <div className="divide-y divide-line">
             {filteredTasks.map((task) => {
-              const canEditStatus =
-                canCreate || task.assignee_id === currentMember.id;
+              const isRedo = task.status === "redo";
 
               return (
                 <div
                   key={task.id}
-                  className="p-4 md:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-raised/40 transition"
+                  className={`p-4 md:px-6 flex flex-col md:flex-row md:items-start justify-between gap-4 transition ${
+                    isRedo
+                      ? "bg-red-500/5 border-l-2 border-l-red-500"
+                      : "hover:bg-raised/40"
+                  }`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -208,6 +211,11 @@ export default function TasksClient({
                       >
                         {task.priority}
                       </span>
+                      {isRedo && (
+                        <span className="readout px-2 py-0.5 rounded bg-red-500/15 text-red-400 font-semibold">
+                          REDO
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-mute">
                       Assignee:{" "}
@@ -218,7 +226,7 @@ export default function TasksClient({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                     {task.doc_url && (
                       <a
                         href={task.doc_url}
@@ -231,20 +239,16 @@ export default function TasksClient({
                       </a>
                     )}
 
-                    <select
-                      value={task.status}
-                      disabled={!canEditStatus}
-                      onChange={(e) =>
-                        handleStatusChange(task.id, e.target.value)
-                      }
-                      className="px-2.5 py-1.5 rounded-lg bg-raised border border-line text-xs font-mono uppercase text-chalk focus:outline-none focus:border-volt disabled:opacity-60"
-                    >
-                      {STATUS_OPTIONS.map((s) => (
-                        <option key={s} value={s}>
-                          {s.replace("_", " ")}
-                        </option>
-                      ))}
-                    </select>
+                    <TaskControls
+                      taskId={task.id}
+                      status={task.status}
+                      reviewComment={task.review_comment}
+                      assigneeId={task.assignee_id}
+                      creatorId={task.created_by}
+                      creatorRole={task.creator?.role ?? null}
+                      currentUserId={currentMember.id}
+                      currentUserRole={currentMember.role}
+                    />
 
                     {canDelete && (
                       <button
@@ -264,4 +268,4 @@ export default function TasksClient({
       </div>
     </div>
   );
-}   
+}

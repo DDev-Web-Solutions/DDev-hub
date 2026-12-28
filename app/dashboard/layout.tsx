@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import SignOutButton from "@/components/SignOutButton";
 import TopNav from "@/components/TopNav";
+import RealtimeListener from "@/components/RealtimeListener";
 import {
   LayoutDashboard,
   Megaphone,
@@ -96,6 +97,8 @@ export default async function DashboardLayout({
       className="h-screen flex flex-col overflow-hidden bg-void text-chalk"
       data-surface="product"
     >
+      <RealtimeListener />
+
       {/* Fixed Top Navigation */}
       <TopNav userName={member.full_name} />
 
