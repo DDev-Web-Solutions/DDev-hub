@@ -27,12 +27,12 @@ export default async function DashboardPage() {
     .limit(5);
 
   return (
-    <div className="max-w-5xl space-y-8">
+    <div className="w-full space-y-8">
       <div className="flex items-end justify-between gap-4">
-        <div>
+        {/* <div>
           <p className="readout">Workspace</p>
           <h1 className="text-3xl font-semibold text-chalk mt-1">Overview</h1>
-        </div>
+        </div> */}
         <Link
           href="/dashboard/tasks"
           className="px-4 py-2 rounded-lg bg-volt text-ink text-sm font-medium hover:opacity-90 transition"

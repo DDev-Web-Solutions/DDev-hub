@@ -93,6 +93,14 @@ export default function AddMemberForm() {
             className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
           />
         </div>
+        <label className="flex items-center gap-2 text-sm text-chalk cursor-pointer md:col-span-2">
+  <input
+    type="checkbox"
+    name="is_new_joiner"
+    className="w-4 h-4 accent-[#c8f04a]"
+  />
+  New Joiner? (Must complete onboarding formalities before accessing dashboard)
+</label>
 
         <div className="flex items-end">
           <button
