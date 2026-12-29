@@ -17,6 +17,7 @@ import {
   UserCircle,
   Mail,
   Calendar,
+  Link2,
 } from "lucide-react";
 
 const PASSWORD_MAX_AGE_DAYS = 45;
@@ -93,6 +94,7 @@ export default async function DashboardLayout({
       ? [{ href: "/dashboard/members", label: "Team & Audit", icon: Users }]
       : []),
     { href: "/dashboard/profile", label: "Profile", icon: UserCircle },
+    { href: "/dashboard/links", label: "Links & Support", icon: Link2 },
   ];
 
   const sidebarContent = (
@@ -112,7 +114,7 @@ export default async function DashboardLayout({
           );
         })}
 
-        <a
+        {/* <a
           href={gmailComposeUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -120,7 +122,7 @@ export default async function DashboardLayout({
         >
           <Mail className="w-4 h-4 text-volt-ink shrink-0" />
           Compose Mail
-        </a>
+        </a> */}
       </nav>
 
       <div className="space-y-2 pt-4">

@@ -9,4 +9,5 @@ export const PAGE_META: Record<string, { eyebrow: string; title: string }> = {
   "/dashboard/meetings": { eyebrow: "Workspace", title: "Meetings" },
   "/dashboard/members": { eyebrow: "Administration", title: "Team & Audit" },
   "/dashboard/profile": { eyebrow: "Account", title: "Profile" },
+  "/dashboard/links": { eyebrow: "Resources", title: "Links & Support" },
 };
