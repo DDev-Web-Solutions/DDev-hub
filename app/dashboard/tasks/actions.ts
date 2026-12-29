@@ -188,6 +188,15 @@ export async function advanceTaskStatus(
 
   if (error) return { error: error.message };
 
+  // Auto-sync availability: Available -> Working when moving to In Progress
+  if (nextStatus === "in_progress" && task.assignee_id) {
+    await admin
+      .from("team_members")
+      .update({ availability_status: "working" })
+      .eq("id", task.assignee_id)
+      .eq("availability_status", "available");
+  }
+
   revalidatePath("/dashboard/tasks");
   revalidatePath("/dashboard");
   return { success: true, status: nextStatus };
@@ -205,7 +214,7 @@ export async function reviewTask(
   const admin = createAdminClient();
   const { data: task, error: fetchError } = await admin
     .from("tasks")
-    .select("id, title, status, created_by, assignee_id")
+    .select("id, title, status, created_by, assignee_id, redo_count")
     .eq("id", taskId)
     .single();
 
@@ -232,13 +241,44 @@ export async function reviewTask(
   }
 
   const nextStatus = decision === "accept" ? "done" : "redo";
+  const updatePayload: {
+    status: string;
+    completed_at?: string | null;
+    redo_count?: number;
+  } = {
+    status: nextStatus,
+  };
+
+  if (decision === "accept") {
+    updatePayload.completed_at = new Date().toISOString();
+  } else {
+    updatePayload.redo_count = (task.redo_count ?? 0) + 1;
+  }
 
   const { error } = await admin
     .from("tasks")
-    .update({ status: nextStatus })
+    .update(updatePayload)
     .eq("id", taskId);
 
   if (error) return { error: error.message };
+
+  // Auto-sync availability: Working -> Available when review is accepted and no redo
+  if (decision === "accept" && task.assignee_id) {
+    const { data: remainingActive } = await admin
+      .from("tasks")
+      .select("id")
+      .eq("assignee_id", task.assignee_id)
+      .in("status", ["in_progress", "redo"])
+      .limit(1);
+
+    if (!remainingActive || remainingActive.length === 0) {
+      await admin
+        .from("team_members")
+        .update({ availability_status: "available" })
+        .eq("id", task.assignee_id)
+        .eq("availability_status", "working");
+    }
+  }
 
   // Notify assignee of accept/decline (+ optional decline note)
   if (task.assignee_id) {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { KpiCard } from "@/components/KpiCard";
+import AvailabilityCard from "@/components/AvailabilityCard";
 import { Mail, Calendar, ArrowUpRight, AlertTriangle, Info } from "lucide-react";
 
 // 👉 CHANGE THIS DATE (YYYY-MM-DD) to set where standup counts start from
@@ -24,6 +25,8 @@ type MemberRow = {
   email: string;
   role: string;
   team: string | null;
+  availability_status: string | null;
+  leave_return_date: string | null;
   is_active: boolean;
 };
 
@@ -117,7 +120,7 @@ export default async function DashboardPage() {
   ] = await Promise.all([
     supabase
       .from("team_members")
-      .select("id, full_name, email, role, team, is_active")
+      .select("id, full_name, email, role, team, availability_status, leave_return_date, is_active")
       .eq("is_active", true),
     supabase
       .from("tasks")
@@ -238,6 +241,14 @@ export default async function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {currentMember && (
+            <AvailabilityCard
+              memberId={currentMember.id}
+              initialStatus={currentMember.availability_status}
+              initialReturnDate={currentMember.leave_return_date}
+            />
+          )}
+
           <Link
             href="/dashboard/tasks"
             className="px-4 py-2 rounded-lg bg-raised border border-line text-chalk text-sm font-medium hover:border-volt transition"

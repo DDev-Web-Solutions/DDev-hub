@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
+import MemberAvailabilityTable from "@/components/MemberAvailabilityTable";
 import {
   createTask,
   deleteTask,
@@ -25,6 +26,9 @@ type Member = {
   id: string;
   full_name: string;
   role: string;
+  team?: string | null;
+  availability_status?: string | null;
+  leave_return_date?: string | null;
 };
 
 type Task = {
@@ -59,7 +63,15 @@ function formatDate(dateStr: string | null) {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
+}
+
+function formatAvailabilityLabel(status?: string | null) {
+  if (status === "working") return "Working";
+  if (status === "busy_pa") return "Busy (P/A)";
+  if (status === "leave") return "Leave";
+  return "Available";
 }
 
 export default function TasksClient({
@@ -73,6 +85,7 @@ export default function TasksClient({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
+  const [view, setView] = useState<"tasks" | "availability">("tasks");
   const [filter, setFilter] = useState("all");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
@@ -88,6 +101,17 @@ export default function TasksClient({
 
   const filteredTasks =
     filter === "all" ? tasks : tasks.filter((t) => t.status === filter);
+
+  const availabilityRows = members.map((m) => ({
+    id: m.id,
+    full_name: m.full_name,
+    team: m.team ?? null,
+    availability_status: m.availability_status ?? null,
+    leave_return_date: m.leave_return_date ?? null,
+    open_tasks_count: tasks.filter(
+      (t) => t.assignee_id === m.id && t.status !== "done"
+    ).length,
+  }));
 
   const handleCreate = async (formData: FormData) => {
     if (isOverLimit) {
@@ -216,7 +240,8 @@ export default function TasksClient({
                 <option value="">Unassigned</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.full_name} ({m.role.replace("_", " ")})
+                    {m.full_name} ({m.role.replace("_", " ")} •{" "}
+                    {formatAvailabilityLabel(m.availability_status)})
                   </option>
                 ))}
               </select>
@@ -267,262 +292,295 @@ export default function TasksClient({
         </form>
       )}
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {["all", ...STATUS_OPTIONS].map((status) => (
+      {/* View Switcher & Status Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center p-1 rounded-lg bg-raised border border-line">
           <button
-            key={status}
-            onClick={() => setFilter(status)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
-              filter === status
-                ? status === "redo"
-                  ? "bg-red-500 text-white font-medium"
-                  : "bg-volt text-ink font-medium"
-                : "bg-panel border border-line text-mute hover:text-chalk"
+            type="button"
+            onClick={() => setView("tasks")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
+              view === "tasks"
+                ? "bg-volt text-ink"
+                : "text-mute hover:text-chalk"
             }`}
           >
-            {status.replace("_", " ")}
+            Tasks
           </button>
-        ))}
-      </div>
+          <button
+            type="button"
+            onClick={() => setView("availability")}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
+              view === "availability"
+                ? "bg-volt text-ink"
+                : "text-mute hover:text-chalk"
+            }`}
+          >
+            Team Availability
+          </button>
+        </div>
 
-      {/* Tasks Table */}
-      <div className="panel overflow-hidden">
-        {!filteredTasks.length ? (
-          <p className="text-sm text-mute p-6">No tasks match this filter.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[1050px]">
-              <thead>
-                <tr className="border-b border-line bg-raised/40">
-                  <th className="py-3 px-4 readout font-medium w-14">Sl. No.</th>
-                  <th className="py-3 px-4 readout font-medium">Task</th>
-                  <th className="py-3 px-4 readout font-medium w-56">
-                    Description
-                  </th>
-                  <th className="py-3 px-4 readout font-medium">Assigned To</th>
-                  <th className="py-3 px-4 readout font-medium">Assigned By</th>
-                  <th className="py-3 px-4 readout font-medium">Assigned On</th>
-                  <th className="py-3 px-4 readout font-medium">Deadline</th>
-                  <th className="py-3 px-4 readout font-medium">Status</th>
-                  <th className="py-3 px-4 readout font-medium text-right">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filteredTasks.map((task, idx) => {
-                  const isRedo = task.status === "redo";
-                  const isAssignee = task.assignee_id === currentMember.id;
-                  const isCreator = task.created_by === currentMember.id;
-                  const hasHigherRank =
-                    (ROLE_RANK[currentMember.role] ?? 0) >
-                    (ROLE_RANK[task.creator?.role ?? ""] ?? 0);
-                  const canReview = isCreator || hasHigherRank;
-                  const canActivateReviewButtons =
-                    task.status === "review" && canReview;
-                  const isBusy = busyTaskId === task.id;
-
-                  return (
-                    <tr
-                      key={task.id}
-                      className={`align-top transition ${
-                        isRedo
-                          ? "bg-red-500/5 border-l-2 border-l-red-500"
-                          : "hover:bg-raised/30"
-                      }`}
-                    >
-                      <td className="py-3.5 px-4 text-xs font-mono text-mute">
-                        {idx + 1}
-                      </td>
-
-                      <td className="py-3.5 px-4 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="text-sm font-medium text-chalk">
-                            {task.title}
-                          </p>
-                          {task.doc_url && (
-                            <a
-                              href={task.doc_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-volt-ink hover:opacity-80"
-                              title="Open linked doc"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="readout px-1.5 py-0.5 rounded bg-raised text-mute text-[10px]">
-                            {task.project}
-                          </span>
-                          <span
-                            className={`readout px-1.5 py-0.5 rounded text-[10px] ${
-                              task.priority === "high"
-                                ? "bg-alert/15 text-alert"
-                                : "bg-volt-wash text-volt-ink"
-                            }`}
-                          >
-                            {task.priority}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs text-mute leading-relaxed max-w-[240px]">
-                        {task.description ? (
-                          <p className="break-words">{task.description}</p>
-                        ) : (
-                          <span>—</span>
-                        )}
-                        {task.review_comment && (
-                          <p className="mt-1.5 text-[11px] text-chalk/80">
-                            <span className="font-medium">Note:</span>{" "}
-                            {task.review_comment}
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs text-chalk whitespace-nowrap">
-                        {task.assignee?.full_name ?? "Unassigned"}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap">
-                        {task.creator?.full_name ?? "—"}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
-                        {formatDate(task.created_at)}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
-                        {formatDate(task.due_date)}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex flex-col gap-1.5 items-start">
-                          <span
-                            className={`px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider border ${
-                              task.status === "redo"
-                                ? "border-red-500 bg-red-500/15 text-red-400 font-semibold"
-                                : task.status === "done"
-                                ? "border-volt/50 bg-volt-wash text-volt-ink"
-                                : task.status === "review"
-                                ? "border-amber-400/50 bg-amber-400/10 text-amber-300"
-                                : "border-line bg-panel text-mute"
-                            }`}
-                          >
-                            {task.status.replace("_", " ")}
-                          </span>
-
-                          {/* Assignee one-step forward control */}
-                          {isAssignee &&
-                            (task.status === "todo" ||
-                              task.status === "redo") && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleAdvance(task.id)}
-                                className="text-[11px] font-medium text-volt-ink hover:underline cursor-pointer disabled:opacity-50"
-                              >
-                                {task.status === "redo"
-                                  ? "Restart Task →"
-                                  : "Start Task →"}
-                              </button>
-                            )}
-
-                          {isAssignee &&
-                            task.status === "in_progress" &&
-                            commentTaskId !== task.id && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => {
-                                  setCommentTaskId(task.id);
-                                  setReviewNote("");
-                                }}
-                                className="text-[11px] font-medium text-volt-ink hover:underline cursor-pointer disabled:opacity-50"
-                              >
-                                Submit for Review →
-                              </button>
-                            )}
-
-                          {isAssignee &&
-                            task.status === "in_progress" &&
-                            commentTaskId === task.id && (
-                              <div className="flex flex-col gap-1.5 w-48 mt-1">
-                                <textarea
-                                  rows={2}
-                                  value={reviewNote}
-                                  onChange={(e) =>
-                                    setReviewNote(e.target.value)
-                                  }
-                                  placeholder="Add review note..."
-                                  className="w-full rounded border border-line bg-ink px-2 py-1 text-[11px] text-chalk focus:outline-none focus:border-volt"
-                                />
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => setCommentTaskId(null)}
-                                    className="text-[10px] text-mute hover:text-chalk"
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      handleAdvance(task.id, reviewNote)
-                                    }
-                                    className="px-2 py-0.5 rounded bg-volt text-ink text-[10px] font-semibold disabled:opacity-50"
-                                  >
-                                    Send
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            disabled={!canActivateReviewButtons || isBusy}
-                            onClick={() => handleReview(task.id, "accept")}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-volt text-void hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                          >
-                            Accept
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canActivateReviewButtons || isBusy}
-                            onClick={() => handleReview(task.id, "decline")}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                          >
-                            Decline
-                          </button>
-
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(task.id)}
-                              className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
-                              title="Delete task"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {view === "tasks" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {["all", ...STATUS_OPTIONS].map((status) => (
+              <button
+                key={status}
+                onClick={() => setFilter(status)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
+                  filter === status
+                    ? status === "redo"
+                      ? "bg-red-500 text-white font-medium"
+                      : "bg-volt text-ink font-medium"
+                    : "bg-panel border border-line text-mute hover:text-chalk"
+                }`}
+              >
+                {status.replace("_", " ")}
+              </button>
+            ))}
           </div>
         )}
       </div>
+
+      {/* Tasks Table OR Team Availability Table */}
+      {view === "availability" ? (
+        <MemberAvailabilityTable members={availabilityRows} />
+      ) : (
+        <div className="panel overflow-hidden">
+          {!filteredTasks.length ? (
+            <p className="text-sm text-mute p-6">No tasks match this filter.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[1050px]">
+                <thead>
+                  <tr className="border-b border-line bg-raised/40">
+                    <th className="py-3 px-4 readout font-medium w-14">Sl. No.</th>
+                    <th className="py-3 px-4 readout font-medium">Task</th>
+                    <th className="py-3 px-4 readout font-medium w-56">
+                      Description
+                    </th>
+                    <th className="py-3 px-4 readout font-medium">Assigned To</th>
+                    <th className="py-3 px-4 readout font-medium">Assigned By</th>
+                    <th className="py-3 px-4 readout font-medium">Assigned On</th>
+                    <th className="py-3 px-4 readout font-medium">Deadline</th>
+                    <th className="py-3 px-4 readout font-medium">Status</th>
+                    <th className="py-3 px-4 readout font-medium text-right">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {filteredTasks.map((task, idx) => {
+                    const isRedo = task.status === "redo";
+                    const isAssignee = task.assignee_id === currentMember.id;
+                    const isCreator = task.created_by === currentMember.id;
+                    const hasHigherRank =
+                      (ROLE_RANK[currentMember.role] ?? 0) >
+                      (ROLE_RANK[task.creator?.role ?? ""] ?? 0);
+                    const canReview = isCreator || hasHigherRank;
+                    const canActivateReviewButtons =
+                      task.status === "review" && canReview;
+                    const isBusy = busyTaskId === task.id;
+
+                    return (
+                      <tr
+                        key={task.id}
+                        className={`align-top transition ${
+                          isRedo
+                            ? "bg-red-500/5 border-l-2 border-l-red-500"
+                            : "hover:bg-raised/30"
+                        }`}
+                      >
+                        <td className="py-3.5 px-4 text-xs font-mono text-mute">
+                          {idx + 1}
+                        </td>
+
+                        <td className="py-3.5 px-4 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-medium text-chalk">
+                              {task.title}
+                            </p>
+                            {task.doc_url && (
+                              <a
+                                href={task.doc_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-volt-ink hover:opacity-80"
+                                title="Open linked doc"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="readout px-1.5 py-0.5 rounded bg-raised text-mute text-[10px]">
+                              {task.project}
+                            </span>
+                            <span
+                              className={`readout px-1.5 py-0.5 rounded text-[10px] ${
+                                task.priority === "high"
+                                  ? "bg-alert/15 text-alert"
+                                  : "bg-volt-wash text-volt-ink"
+                              }`}
+                            >
+                              {task.priority}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-xs text-mute leading-relaxed max-w-[240px]">
+                          {task.description ? (
+                            <p className="break-words">{task.description}</p>
+                          ) : (
+                            <span>—</span>
+                          )}
+                          {task.review_comment && (
+                            <p className="mt-1.5 text-[11px] text-chalk/80">
+                              <span className="font-medium">Note:</span>{" "}
+                              {task.review_comment}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-xs text-chalk whitespace-nowrap">
+                          {task.assignee?.full_name ?? "Unassigned"}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap">
+                          {task.creator?.full_name ?? "—"}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
+                          {formatDate(task.created_at)}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
+                          {formatDate(task.due_date)}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex flex-col gap-1.5 items-start">
+                            <span
+                              className={`px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider border ${
+                                task.status === "redo"
+                                  ? "border-red-500 bg-red-500/15 text-red-400 font-semibold"
+                                  : task.status === "done"
+                                  ? "border-volt/50 bg-volt-wash text-volt-ink"
+                                  : task.status === "review"
+                                  ? "border-amber-400/50 bg-amber-400/10 text-amber-300"
+                                  : "border-line bg-panel text-mute"
+                              }`}
+                            >
+                              {task.status.replace("_", " ")}
+                            </span>
+
+                            {/* Assignee one-step forward control */}
+                            {isAssignee &&
+                              (task.status === "todo" ||
+                                task.status === "redo") && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleAdvance(task.id)}
+                                  className="text-[11px] font-medium text-volt-ink hover:underline cursor-pointer disabled:opacity-50"
+                                >
+                                  {task.status === "redo"
+                                    ? "Restart Task →"
+                                    : "Start Task →"}
+                                </button>
+                              )}
+
+                            {isAssignee &&
+                              task.status === "in_progress" &&
+                              commentTaskId !== task.id && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    setCommentTaskId(task.id);
+                                    setReviewNote("");
+                                  }}
+                                  className="text-[11px] font-medium text-volt-ink hover:underline cursor-pointer disabled:opacity-50"
+                                >
+                                  Submit for Review →
+                                </button>
+                              )}
+
+                            {isAssignee &&
+                              task.status === "in_progress" &&
+                              commentTaskId === task.id && (
+                                <div className="flex flex-col gap-1.5 w-48 mt-1">
+                                  <textarea
+                                    rows={2}
+                                    value={reviewNote}
+                                    onChange={(e) =>
+                                      setReviewNote(e.target.value)
+                                    }
+                                    placeholder="Add review note..."
+                                    className="w-full rounded border border-line bg-ink px-2 py-1 text-[11px] text-chalk focus:outline-none focus:border-volt"
+                                  />
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setCommentTaskId(null)}
+                                      className="text-[10px] text-mute hover:text-chalk"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        handleAdvance(task.id, reviewNote)
+                                      }
+                                      className="px-2 py-0.5 rounded bg-volt text-ink text-[10px] font-semibold disabled:opacity-50"
+                                    >
+                                      Send
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={!canActivateReviewButtons || isBusy}
+                              onClick={() => handleReview(task.id, "accept")}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-volt text-void hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canActivateReviewButtons || isBusy}
+                              onClick={() => handleReview(task.id, "decline")}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                            >
+                              Decline
+                            </button>
+
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(task.id)}
+                                className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
+                                title="Delete task"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

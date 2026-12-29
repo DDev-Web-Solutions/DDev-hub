@@ -28,7 +28,9 @@ export default async function TasksPage() {
       .order("created_at", { ascending: false }),
     supabase
       .from("team_members")
-      .select("id, full_name, role")
+      .select(
+        "id, full_name, role, team, availability_status, leave_return_date"
+      )
       .eq("is_active", true)
       .order("full_name", { ascending: true }),
   ]);

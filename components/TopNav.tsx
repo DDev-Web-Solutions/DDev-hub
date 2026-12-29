@@ -8,9 +8,10 @@ export default function TopNav({ userName }: { userName: string }) {
 
   const today = new Date().toLocaleDateString("en-IN", {
     weekday: "short",
-    day: "numeric",
+    day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 
   const meta = PAGE_META[pathname] ?? {

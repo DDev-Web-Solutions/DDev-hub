@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import { createTeamMember } from "./actions";
 import {
   DEPARTMENTS,
@@ -24,26 +25,35 @@ export default function AddMemberForm() {
     setTeam(nextTeams[0] ?? "");
   };
 
-  const handleSubmit = async (formData: FormData) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (loading) return;
+
+    const formData = new FormData(e.currentTarget);
     setLoading(true);
 
-    const res = await createTeamMember(formData);
-    setLoading(false);
+    try {
+      const res = await createTeamMember(formData);
 
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Account created! Share the temp password securely.");
-      formRef.current?.reset();
-      setDepartment("Engineering");
-      setTeam(TEAMS_BY_DEPARTMENT["Engineering"][0]);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Account created! Share the temp password securely.");
+        formRef.current?.reset();
+        setDepartment("Engineering");
+        setTeam(TEAMS_BY_DEPARTMENT["Engineering"][0]);
+      }
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
   const availableTeams = TEAMS_BY_DEPARTMENT[department] ?? [];
 
   return (
-    <form ref={formRef} action={handleSubmit} className="panel p-6 space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} className="panel p-6 space-y-4">
       <div>
         <h2 className="text-lg font-medium text-chalk">Add Team Member</h2>
         <p className="text-xs text-mute mt-0.5">
@@ -52,14 +62,17 @@ export default function AddMemberForm() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <fieldset
+        disabled={loading}
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 disabled:opacity-60 transition-opacity"
+      >
         <div className="space-y-1.5">
           <label className="readout block">Full Name</label>
           <input
             name="full_name"
             required
             placeholder="e.g., Rohan Das"
-            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt disabled:cursor-not-allowed"
           />
         </div>
 
@@ -70,7 +83,7 @@ export default function AddMemberForm() {
             type="email"
             required
             placeholder="rohan.ddev@gmail.com"
-            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt disabled:cursor-not-allowed"
           />
         </div>
 
@@ -82,7 +95,7 @@ export default function AddMemberForm() {
             required
             minLength={8}
             placeholder="Min 8 characters"
-            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk font-mono focus:outline-none focus:border-volt"
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk font-mono focus:outline-none focus:border-volt disabled:cursor-not-allowed"
           />
         </div>
 
@@ -91,7 +104,7 @@ export default function AddMemberForm() {
           <select
             name="role"
             defaultValue="member"
-            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt disabled:cursor-not-allowed"
           >
             <option value="co_founder">Co-founder</option>
             <option value="lead">Lead</option>
@@ -107,7 +120,7 @@ export default function AddMemberForm() {
             value={department}
             onChange={(e) => handleDepartmentChange(e.target.value)}
             required
-            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt disabled:cursor-not-allowed"
           >
             {DEPARTMENTS.map((dept) => (
               <option key={dept} value={dept}>
@@ -124,7 +137,7 @@ export default function AddMemberForm() {
             value={team}
             onChange={(e) => setTeam(e.target.value)}
             required={availableTeams.length > 0}
-            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt disabled:cursor-not-allowed"
           >
             {availableTeams.map((t) => (
               <option key={t} value={t}>
@@ -134,11 +147,15 @@ export default function AddMemberForm() {
           </select>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-chalk cursor-pointer md:col-span-2">
+        <label
+          className={`flex items-center gap-2 text-sm text-chalk md:col-span-2 ${
+            loading ? "cursor-not-allowed" : "cursor-pointer"
+          }`}
+        >
           <input
             type="checkbox"
             name="is_new_joiner"
-            className="w-4 h-4 accent-[#c8f04a]"
+            className="w-4 h-4 accent-[#c8f04a] disabled:cursor-not-allowed"
           />
           New Joiner? (Must complete onboarding formalities before accessing
           dashboard)
@@ -148,12 +165,19 @@ export default function AddMemberForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2 px-4 rounded-lg bg-volt text-ink font-medium text-sm hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-volt text-ink font-medium text-sm hover:opacity-90 transition cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            {loading ? "Creating..." : "Create Account"}
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Creating...
+              </>
+            ) : (
+              "Create Account"
+            )}
           </button>
         </div>
-      </div>
+      </fieldset>
     </form>
   );
 }

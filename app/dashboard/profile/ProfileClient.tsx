@@ -15,6 +15,7 @@ type ProfileMember = {
   email: string;
   role: string;
   department: string;
+  team?: string | null;
   phone: string | null;
   personal_email: string | null;
   avatar_url: string | null;
@@ -56,7 +57,7 @@ export default function ProfileClient({
 }) {
   const [avatarUrl, setAvatarUrl] = useState(member.avatar_url);
   const [uploading, setUploading] = useState(false);
-  const [availability, setAvailability] = useState(member.availability_status);
+  // const [availability, setAvailability] = useState(member.availability_status);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [newPassword, setNewPassword] = useState("");
@@ -173,13 +174,18 @@ export default function ProfileClient({
               {member.full_name}
             </h2>
             <p className="text-xs text-mute font-mono">{member.email}</p>
-            <div className="flex items-center gap-2 mt-1.5">
+            <div className="flex flex-wrap items-center gap-2 mt-1.5">
               <span className="readout px-2 py-0.5 rounded bg-volt-wash text-volt-ink">
                 {member.role.replace("_", " ")}
               </span>
               <span className="readout px-2 py-0.5 rounded bg-raised text-mute">
                 {member.department}
               </span>
+              {member.team && (
+                <span className="readout px-2 py-0.5 rounded bg-raised text-mute">
+                  {member.team.replaceAll("_", " ")}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -197,19 +203,72 @@ export default function ProfileClient({
         </label>
       </div>
 
-      {/* Editable Contact & Availability */}
-      <form action={handleSaveProfile} className="panel p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-volt-ink" />
-          <h3 className="text-lg font-medium text-chalk">
-            Contact & Availability
-          </h3>
+      {/* Contact & Availability (Read-only org fields + editable phone/personal email) */}
+      <form action={handleSaveProfile} className="panel p-6 space-y-5">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-volt-ink" />
+            <h3 className="text-lg font-medium text-chalk">
+              Contact & Availability
+            </h3>
+          </div>
+          <p className="text-xs text-mute mt-1">
+            Name, work email, department, and team are locked by administration.
+            You can update your phone number and personal email.
+          </p>
         </div>
-        <p className="text-xs text-mute">
-          Name, work email, role, and department are locked by administration.
-        </p>
 
+        {/* Locked fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="readout block">Full Name</label>
+            <input
+              type="text"
+              value={member.full_name}
+              readOnly
+              disabled
+              className="w-full px-3 py-2 rounded-lg bg-raised/60 border border-line text-sm text-mute cursor-not-allowed"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="readout block">Work Email</label>
+            <input
+              type="email"
+              value={member.email}
+              readOnly
+              disabled
+              className="w-full px-3 py-2 rounded-lg bg-raised/60 border border-line text-sm text-mute font-mono cursor-not-allowed"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="readout block">Department</label>
+            <input
+              type="text"
+              value={member.department}
+              readOnly
+              disabled
+              className="w-full px-3 py-2 rounded-lg bg-raised/60 border border-line text-sm text-mute cursor-not-allowed"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="readout block">Team</label>
+            <input
+              type="text"
+              value={
+                member.team ? member.team.replaceAll("_", " ") : "Unassigned"
+              }
+              readOnly
+              disabled
+              className="w-full px-3 py-2 rounded-lg bg-raised/60 border border-line text-sm text-mute cursor-not-allowed"
+            />
+          </div>
+        </div>
+
+        {/* Editable fields */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-line">
           <div className="space-y-1.5">
             <label className="readout block">Phone Number</label>
             <input
@@ -231,6 +290,7 @@ export default function ProfileClient({
             />
           </div>
 
+          {/* Availability Status (commented out for now)
           <div className="space-y-1.5">
             <label className="readout block">Availability Status</label>
             <select
@@ -256,6 +316,7 @@ export default function ProfileClient({
               />
             </div>
           )}
+          */}
         </div>
 
         <button

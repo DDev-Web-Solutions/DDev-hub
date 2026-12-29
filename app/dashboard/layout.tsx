@@ -15,7 +15,7 @@ import {
   FolderOpen,
   Users,
   UserCircle,
-  Mail,
+  Map,
   Calendar,
   Link2,
 } from "lucide-react";
@@ -84,6 +84,7 @@ export default async function DashboardLayout({
   const navItems = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/dashboard/announcements", label: "Announcements", icon: Megaphone },
+    { href: "/dashboard/roadmap", label: "Roadmap", icon: Map },
     { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare },
     { href: "/dashboard/standups", label: "Standups", icon: MessageSquareText },
     { href: "/dashboard/meetings", label: "Meetings", icon: Calendar },

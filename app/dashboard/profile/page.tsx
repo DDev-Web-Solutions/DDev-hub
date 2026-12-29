@@ -15,7 +15,7 @@ export default async function ProfilePage() {
   const { data: member } = await supabase
     .from("team_members")
     .select(
-      "id, full_name, email, role, department, phone, personal_email, avatar_url, password_changed_at, availability_status, leave_return_date"
+      "id, full_name, email, role, department, team, phone, personal_email, avatar_url, password_changed_at, availability_status, leave_return_date"
     )
     .eq("email", user.email)
     .eq("is_active", true)
