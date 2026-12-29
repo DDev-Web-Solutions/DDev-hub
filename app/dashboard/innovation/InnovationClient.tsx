@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { Lightbulb, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   createInnovation,
   updateInnovationStatus,
@@ -32,7 +33,6 @@ export default function InnovationClient({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [filter, setFilter] = useState("all");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const visible =
@@ -40,13 +40,32 @@ export default function InnovationClient({
 
   const handleCreate = async (formData: FormData) => {
     setLoading(true);
-    setError("");
     const res = await createInnovation(formData);
     setLoading(false);
+
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
     } else {
+      toast.success("Idea posted to Innovation Lane.");
       formRef.current?.reset();
+    }
+  };
+
+  const handleStatusChange = async (id: string, status: string) => {
+    const res = await updateInnovationStatus(id, status);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success(`Idea status updated to ${status}.`);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const res = await deleteInnovation(id);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Idea deleted.");
     }
   };
 
@@ -101,8 +120,6 @@ export default function InnovationClient({
           </div>
         </div>
 
-        {error && <p className="text-xs text-alert">{error}</p>}
-
         <button
           type="submit"
           disabled={loading}
@@ -155,7 +172,7 @@ export default function InnovationClient({
                     <select
                       value={item.status}
                       onChange={(e) =>
-                        updateInnovationStatus(item.id, e.target.value)
+                        handleStatusChange(item.id, e.target.value)
                       }
                       className="px-2.5 py-1 rounded bg-raised border border-line text-xs font-mono uppercase text-chalk focus:outline-none focus:border-volt"
                     >
@@ -173,7 +190,7 @@ export default function InnovationClient({
 
                   {canDelete && (
                     <button
-                      onClick={() => deleteInnovation(item.id)}
+                      onClick={() => handleDelete(item.id)}
                       className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
                       title="Delete idea"
                     >

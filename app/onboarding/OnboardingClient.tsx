@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Circle } from "lucide-react";
+import { toast } from "sonner";
 import { toggleOnboardingItem } from "./actions";
 
 type Item = {
@@ -16,19 +17,17 @@ export default function OnboardingClient({ items }: { items: Item[] }) {
   const router = useRouter();
   const [list, setList] = useState(items);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState("");
 
   const doneCount = list.filter((i) => i.is_completed).length;
 
   const handleToggle = async (item: Item) => {
     setBusyId(item.id);
-    setError("");
     const nextState = !item.is_completed;
     const res = await toggleOnboardingItem(item.id, nextState);
     setBusyId(null);
 
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
       return;
     }
 
@@ -37,8 +36,13 @@ export default function OnboardingClient({ items }: { items: Item[] }) {
     );
 
     if (res?.allDone) {
+      toast.success("Onboarding complete! Redirecting to dashboard...");
       router.push("/dashboard");
       router.refresh();
+    } else {
+      toast.success(
+        nextState ? "Marked as completed." : "Marked as incomplete."
+      );
     }
   };
 
@@ -79,8 +83,6 @@ export default function OnboardingClient({ items }: { items: Item[] }) {
           </button>
         ))}
       </div>
-
-      {error && <p className="text-xs text-alert">{error}</p>}
     </div>
   );
 }

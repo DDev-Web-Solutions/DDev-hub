@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import SignOutButton from "@/components/SignOutButton";
 import TopNav from "@/components/TopNav";
 import RealtimeListener from "@/components/RealtimeListener";
+import DashboardShell from "@/components/DashboardShell";
 import {
   LayoutDashboard,
   Megaphone,
@@ -15,6 +16,7 @@ import {
   Users,
   UserCircle,
   Mail,
+  Calendar,
 } from "lucide-react";
 
 const PASSWORD_MAX_AGE_DAYS = 45;
@@ -83,6 +85,7 @@ export default async function DashboardLayout({
     { href: "/dashboard/announcements", label: "Announcements", icon: Megaphone },
     { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare },
     { href: "/dashboard/standups", label: "Standups", icon: MessageSquareText },
+    { href: "/dashboard/meetings", label: "Meetings", icon: Calendar },
     { href: "/dashboard/innovation", label: "Innovation Lane", icon: Lightbulb },
     { href: "/dashboard/decisions", label: "Decisions", icon: BookOpenCheck },
     { href: "/dashboard/docs", label: "Docs & Drive", icon: FolderOpen },
@@ -92,79 +95,70 @@ export default async function DashboardLayout({
     { href: "/dashboard/profile", label: "Profile", icon: UserCircle },
   ];
 
-  return (
-    <div
-      className="h-screen flex flex-col overflow-hidden bg-void text-chalk"
-      data-surface="product"
-    >
-      <RealtimeListener />
-
-      {/* Fixed Top Navigation */}
-      <TopNav userName={member.full_name} />
-
-      {/* Body: Fixed Sidebar + Scrollable Main Panel */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <aside
-          data-surface="rail"
-          className="w-64 shrink-0 border-r border-line bg-ink flex flex-col justify-between p-4 overflow-y-auto"
-        >
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-mute hover:text-chalk hover:bg-panel transition"
-                >
-                  <Icon className="w-4 h-4 text-volt-ink" />
-                  {item.label}
-                </Link>
-              );
-            })}
-
-            <a
-              href={gmailComposeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+  const sidebarContent = (
+    <>
+      <nav className="space-y-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
               className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-mute hover:text-chalk hover:bg-panel transition"
             >
-              <Mail className="w-4 h-4 text-volt-ink" />
-              Compose Mail
-            </a>
-          </nav>
+              <Icon className="w-4 h-4 text-volt-ink shrink-0" />
+              {item.label}
+            </Link>
+          );
+        })}
 
-          <div className="space-y-2 pt-4">
-            <div className="panel p-3 flex items-center gap-3">
-              {member.avatar_url ? (
-                <img
-                  src={member.avatar_url}
-                  alt={member.full_name}
-                  className="w-9 h-9 rounded-full object-cover border border-line shrink-0"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-volt-wash text-volt-ink flex items-center justify-center text-xs font-semibold shrink-0">
-                  {member.full_name.slice(0, 2).toUpperCase()}
-                </div>
-              )}
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-chalk truncate">
-                  {member.full_name}
-                </p>
-                <p className="readout text-volt-ink">
-                  {member.role.replace("_", " ")}
-                </p>
-              </div>
+        <a
+          href={gmailComposeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-mute hover:text-chalk hover:bg-panel transition"
+        >
+          <Mail className="w-4 h-4 text-volt-ink shrink-0" />
+          Compose Mail
+        </a>
+      </nav>
+
+      <div className="space-y-2 pt-4">
+        <div className="panel p-3 flex items-center gap-3">
+          {member.avatar_url ? (
+            <img
+              src={member.avatar_url}
+              alt={member.full_name}
+              className="w-9 h-9 rounded-full object-cover border border-line shrink-0"
+            />
+          ) : (
+            <div className="w-9 h-9 rounded-full bg-volt-wash text-volt-ink flex items-center justify-center text-xs font-semibold shrink-0">
+              {member.full_name.slice(0, 2).toUpperCase()}
             </div>
-            <SignOutButton />
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-chalk truncate">
+              {member.full_name}
+            </p>
+            <p className="readout text-volt-ink">
+              {member.role.replace("_", " ")}
+            </p>
           </div>
-        </aside>
-
-        {/* Only this right panel scrolls */}
-        <main className="flex-1 min-h-0 overflow-y-auto p-6 md:p-8">
-          {children}
-        </main>
+        </div>
+        <SignOutButton />
       </div>
-    </div>
+    </>
+  );
+
+  return (
+    <>
+      <RealtimeListener />
+      <DashboardShell
+        topNav={<TopNav userName={member.full_name} />}
+        sidebar={sidebarContent}
+      >
+        {children}
+      </DashboardShell>
+    </>
   );
 }

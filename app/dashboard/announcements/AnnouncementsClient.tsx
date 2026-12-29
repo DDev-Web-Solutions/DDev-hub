@@ -2,7 +2,9 @@
 
 import { useState, useRef } from "react";
 import { Pin, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { createAnnouncement, deleteAnnouncement } from "./actions";
+import { DEPARTMENT_TAGS } from "@/lib/orgStructure";
 
 type Announcement = {
   id: string;
@@ -14,17 +16,7 @@ type Announcement = {
   author?: { full_name: string } | null;
 };
 
-const TAG_OPTIONS = [
-  "all",
-  "frontend",
-  "backend",
-  "ai",
-  "design",
-  "hr",
-  "testers",
-  "ops",
-  "lead",
-];
+const TAG_OPTIONS = DEPARTMENT_TAGS;
 
 export default function AnnouncementsClient({
   announcements,
@@ -35,7 +27,6 @@ export default function AnnouncementsClient({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [filter, setFilter] = useState("all");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const visible =
@@ -47,20 +38,24 @@ export default function AnnouncementsClient({
 
   const handleCreate = async (formData: FormData) => {
     setLoading(true);
-    setError("");
     const res = await createAnnouncement(formData);
     setLoading(false);
+
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
     } else {
+      toast.success("Announcement published.");
       formRef.current?.reset();
     }
   };
 
   const handleDelete = async (id: string) => {
-    setError("");
     const res = await deleteAnnouncement(id);
-    if (res?.error) setError(res.error);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Announcement deleted.");
+    }
   };
 
   return (
@@ -125,8 +120,6 @@ export default function AnnouncementsClient({
               {loading ? "Posting..." : "Publish Update"}
             </button>
           </div>
-
-          {error && <p className="text-xs text-alert">{error}</p>}
         </form>
       )}
 

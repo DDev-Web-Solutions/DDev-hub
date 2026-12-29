@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { Upload, ShieldCheck, KeyRound } from "lucide-react";
+import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import PasswordInput from "@/components/PasswordInput";
+import PasswordChecklist from "@/components/PasswordChecklist";
+import { isPasswordStrong, validatePasswordPolicy } from "@/lib/passwordPolicy";
 import { updateProfile, saveAvatarUrl, markPasswordChanged } from "./actions";
 
 type ProfileMember = {
@@ -35,7 +39,8 @@ async function compressToWebP(file: File, size = 400): Promise<Blob> {
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("WebP conversion failed"))),
+      (blob) =>
+        blob ? resolve(blob) : reject(new Error("WebP conversion failed")),
       "image/webp",
       0.85
     );
@@ -52,12 +57,10 @@ export default function ProfileClient({
   const [avatarUrl, setAvatarUrl] = useState(member.avatar_url);
   const [uploading, setUploading] = useState(false);
   const [availability, setAvailability] = useState(member.availability_status);
-  const [profileMsg, setProfileMsg] = useState<{ error?: string; ok?: string }>({});
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [pwMsg, setPwMsg] = useState<{ error?: string; ok?: string }>({});
   const [savingPw, setSavingPw] = useState(false);
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -65,12 +68,11 @@ export default function ProfileClient({
     if (!file) return;
 
     setUploading(true);
-    setProfileMsg({});
 
     try {
       const webpBlob = await compressToWebP(file, 400);
       if (webpBlob.size > 512 * 1024) {
-        setProfileMsg({ error: "Compressed image is still over 500 KB." });
+        toast.error("Compressed image is still over 500 KB.");
         setUploading(false);
         return;
       }
@@ -86,16 +88,18 @@ export default function ProfileClient({
 
       if (uploadError) throw uploadError;
 
-      const { data: pub } = supabase.storage.from("avatars").getPublicUrl(filePath);
+      const { data: pub } = supabase.storage
+        .from("avatars")
+        .getPublicUrl(filePath);
       const cacheBustedUrl = `${pub.publicUrl}?v=${Date.now()}`;
 
       const res = await saveAvatarUrl(cacheBustedUrl);
       if (res?.error) throw new Error(res.error);
 
       setAvatarUrl(cacheBustedUrl);
-      setProfileMsg({ ok: "Avatar updated (WebP compressed)." });
+      toast.success("Avatar updated (WebP compressed).");
     } catch (err: any) {
-      setProfileMsg({ error: err.message || "Avatar upload failed." });
+      toast.error(err.message || "Avatar upload failed.");
     } finally {
       setUploading(false);
     }
@@ -103,26 +107,25 @@ export default function ProfileClient({
 
   const handleSaveProfile = async (formData: FormData) => {
     setSavingProfile(true);
-    setProfileMsg({});
     const res = await updateProfile(formData);
     setSavingProfile(false);
     if (res?.error) {
-      setProfileMsg({ error: res.error });
+      toast.error(res.error);
     } else {
-      setProfileMsg({ ok: "Profile updated." });
+      toast.success("Profile updated.");
     }
   };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPwMsg({});
 
-    if (newPassword.length < 8) {
-      setPwMsg({ error: "Password must be at least 8 characters." });
+    const policyError = validatePasswordPolicy(newPassword);
+    if (policyError) {
+      toast.error(policyError);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPwMsg({ error: "Passwords do not match." });
+      toast.error("Passwords do not match.");
       return;
     }
 
@@ -131,7 +134,7 @@ export default function ProfileClient({
     const { error } = await supabase.auth.updateUser({ password: newPassword });
 
     if (error) {
-      setPwMsg({ error: error.message });
+      toast.error(error.message);
       setSavingPw(false);
       return;
     }
@@ -140,9 +143,9 @@ export default function ProfileClient({
     setSavingPw(false);
 
     if (res?.error) {
-      setPwMsg({ error: res.error });
+      toast.error(res.error);
     } else {
-      setPwMsg({ ok: "Password updated! Your 45-day cycle has been reset." });
+      toast.success("Password updated! Your 45-day cycle has been reset.");
       setNewPassword("");
       setConfirmPassword("");
     }
@@ -166,7 +169,9 @@ export default function ProfileClient({
           )}
 
           <div>
-            <h2 className="text-xl font-semibold text-chalk">{member.full_name}</h2>
+            <h2 className="text-xl font-semibold text-chalk">
+              {member.full_name}
+            </h2>
             <p className="text-xs text-mute font-mono">{member.email}</p>
             <div className="flex items-center gap-2 mt-1.5">
               <span className="readout px-2 py-0.5 rounded bg-volt-wash text-volt-ink">
@@ -253,9 +258,6 @@ export default function ProfileClient({
           )}
         </div>
 
-        {profileMsg.error && <p className="text-xs text-alert">{profileMsg.error}</p>}
-        {profileMsg.ok && <p className="text-xs text-volt-ink">{profileMsg.ok}</p>}
-
         <button
           type="submit"
           disabled={savingProfile}
@@ -274,7 +276,9 @@ export default function ProfileClient({
           </div>
           <span
             className={`readout px-2.5 py-1 rounded ${
-              daysLeft <= 7 ? "bg-alert/15 text-alert" : "bg-volt-wash text-volt-ink"
+              daysLeft <= 7
+                ? "bg-alert/15 text-alert"
+                : "bg-volt-wash text-volt-ink"
             }`}
           >
             Expires in {daysLeft} {daysLeft === 1 ? "day" : "days"}
@@ -284,37 +288,38 @@ export default function ProfileClient({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="readout block">New Password</label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Min 8 characters"
-              className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+              autoComplete="new-password"
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="readout block">Confirm Password</label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Re-enter password"
-              className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+              autoComplete="new-password"
             />
           </div>
         </div>
 
-        {pwMsg.error && <p className="text-xs text-alert">{pwMsg.error}</p>}
-        {pwMsg.ok && <p className="text-xs text-volt-ink">{pwMsg.ok}</p>}
+        <PasswordChecklist password={newPassword} />
 
         <button
           type="submit"
-          disabled={savingPw}
+          disabled={
+            savingPw ||
+            !isPasswordStrong(newPassword) ||
+            newPassword !== confirmPassword
+          }
           className="px-4 py-2 rounded-lg bg-raised border border-line text-chalk font-medium text-sm hover:border-volt transition cursor-pointer disabled:opacity-50"
         >
           {savingPw ? "Updating..." : "Reset Password"}

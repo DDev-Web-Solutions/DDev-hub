@@ -26,7 +26,7 @@ export default async function MembersPage() {
     supabase
       .from("team_members")
       .select(
-        "id, full_name, email, role, department, is_active, must_change_password, is_new_joiner, onboarding_completed, availability_status, leave_return_date, created_at"
+        "id, full_name, email, role, department, team, availability_status, is_active, must_change_password"
       )
       .order("created_at", { ascending: true }),
     supabase
@@ -38,11 +38,6 @@ export default async function MembersPage() {
 
   return (
     <div className="w-full space-y-8">
-      {/* <div>
-        <p className="readout">Administration</p>
-        <h1 className="text-3xl font-semibold text-chalk mt-1">Team & Audit</h1>
-      </div> */}
-
       <AddMemberForm />
 
       <div className="panel overflow-hidden">
@@ -54,52 +49,80 @@ export default async function MembersPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-line text-mute">
-                <th className="px-6 py-3 readout font-normal">Name</th>
-                <th className="px-6 py-3 readout font-normal">Email</th>
-                <th className="px-6 py-3 readout font-normal">Status</th>
-                <th className="px-6 py-3 readout font-normal">Role / Kill Switch</th>
+              <tr className="border-b border-line text-left">
+                <th className="py-3 px-4 readout">Name</th>
+                <th className="py-3 px-4 readout">Department</th>
+                <th className="py-3 px-4 readout">Team</th>
+                <th className="py-3 px-4 readout">Email</th>
+                <th className="py-3 px-4 readout">Status</th>
+                <th className="py-3 px-4 readout">Role / Kill Switch</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {members?.map((m) => (
-                <tr key={m.id} className="hover:bg-raised/40 transition">
-                  <td className="px-6 py-3.5">
-                    <p className="font-medium text-chalk">{m.full_name}</p>
-                    <p className="text-xs text-mute">{m.department}</p>
-                  </td>
-                  <td className="px-6 py-3.5 text-mute font-mono text-xs">
-                    {m.email}
-                  </td>
-                  <td className="px-6 py-3.5 space-y-1">
-                    {!m.is_active ? (
-                      <span className="readout px-2 py-0.5 rounded bg-alert/15 text-alert inline-block">
-                        Deactivated
-                      </span>
-                    ) : m.is_new_joiner && !m.onboarding_completed ? (
-                      <span className="readout px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 inline-block">
-                        Onboarding
-                      </span>
-                    ) : (
-                      <span className="readout px-2 py-0.5 rounded bg-volt-wash text-volt-ink inline-block">
-                        {m.availability_status.replace("_", " ")}
-                      </span>
-                    )}
-                    {m.must_change_password && (
-                      <p className="text-[11px] text-alert">Password reset pending</p>
-                    )}
-                  </td>
-                  <td className="px-6 py-3.5">
-                    <MemberRowActions
-                      memberId={m.id}
-                      email={m.email}
-                      role={m.role}
-                      isActive={m.is_active}
-                      isSelf={m.id === currentMember.id}
-                    />
+              {!members?.length ? (
+                <tr>
+                  <td colSpan={6} className="py-6 px-4 text-sm text-mute">
+                    No team members found.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                members.map((m) => (
+                  <tr key={m.id} className="hover:bg-raised/40 transition">
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <p className="text-sm font-medium text-chalk">
+                        {m.full_name}
+                      </p>
+                    </td>
+                    <td className="py-4 px-4 text-sm text-mute whitespace-nowrap">
+                      {m.department}
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span className="readout px-2 py-0.5 rounded bg-raised text-chalk/90">
+                        {m.team || "—"}
+                      </span>
+                    </td>
+                    <td className="py-4 px-4 text-xs text-mute font-mono whitespace-nowrap">
+                      {m.email}
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`readout px-2 py-0.5 rounded ${
+                            !m.is_active
+                              ? "bg-alert/15 text-alert"
+                              : m.availability_status === "on_leave"
+                              ? "bg-amber-400/10 text-amber-300"
+                              : m.availability_status === "busy"
+                              ? "bg-raised text-mute"
+                              : "bg-volt-wash text-volt-ink"
+                          }`}
+                        >
+                          {!m.is_active
+                            ? "deactivated"
+                            : (m.availability_status || "available").replace(
+                                "_",
+                                " "
+                              )}
+                        </span>
+                        {m.must_change_password && (
+                          <span className="text-[11px] text-alert">
+                            Password reset pending
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <MemberRowActions
+                        memberId={m.id}
+                        email={m.email}
+                        role={m.role}
+                        isActive={m.is_active}
+                        isSelf={m.id === currentMember.id}
+                      />
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -111,7 +134,9 @@ export default async function MembersPage() {
           <h2 className="text-lg font-medium text-chalk">Recent Audit Log</h2>
         </div>
         {!logs?.length ? (
-          <p className="text-sm text-mute p-6">No sensitive events recorded yet.</p>
+          <p className="text-sm text-mute p-6">
+            No sensitive events recorded yet.
+          </p>
         ) : (
           <div className="divide-y divide-line">
             {logs.map((log) => (

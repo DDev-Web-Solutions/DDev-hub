@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { Trash2, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { createDecision, deleteDecision } from "./actions";
 
 type Decision = {
@@ -32,18 +33,27 @@ export default function DecisionsClient({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [tab, setTab] = useState<"decisions" | "changelog">("decisions");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleCreate = async (formData: FormData) => {
     setLoading(true);
-    setError("");
     const res = await createDecision(formData);
     setLoading(false);
+
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
     } else {
+      toast.success("Decision logged.");
       formRef.current?.reset();
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const res = await deleteDecision(id);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Decision deleted.");
     }
   };
 
@@ -125,8 +135,6 @@ export default function DecisionsClient({
                 </div>
               </div>
 
-              {error && <p className="text-xs text-alert">{error}</p>}
-
               <button
                 type="submit"
                 disabled={loading}
@@ -164,8 +172,9 @@ export default function DecisionsClient({
                     </div>
                     {canManage && (
                       <button
-                        onClick={() => deleteDecision(d.id)}
+                        onClick={() => handleDelete(d.id)}
                         className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
+                        title="Delete decision"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

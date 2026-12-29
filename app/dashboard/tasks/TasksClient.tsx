@@ -1,9 +1,25 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { Trash2, ExternalLink } from "lucide-react";
-import { createTask, deleteTask } from "./actions";
-import { TaskControls } from "@/components/TaskControls";
+import { toast } from "sonner";
+import {
+  createTask,
+  deleteTask,
+  advanceTaskStatus,
+  reviewTask,
+} from "./actions";
+
+const MAX_DESCRIPTION_WORDS = 50;
+
+const ROLE_RANK: Record<string, number> = {
+  intern: 1,
+  member: 2,
+  lead: 3,
+  co_founder: 4,
+  owner: 5,
+};
 
 type Member = {
   id: string;
@@ -19,15 +35,32 @@ type Task = {
   status: string;
   priority: string;
   due_date: string | null;
+  created_at: string;
   doc_url: string | null;
   assignee_id: string | null;
   created_by: string | null;
   review_comment: string | null;
   assignee?: { full_name: string } | null;
-  creator?: { role: string } | null;
+  creator?: { full_name: string; role: string } | null;
 };
 
 const STATUS_OPTIONS = ["todo", "in_progress", "review", "redo", "done"];
+
+function countWords(text: string) {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function formatDate(dateStr: string | null) {
+  if (!dateStr) return "—";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default function TasksClient({
   tasks,
@@ -39,33 +72,87 @@ export default function TasksClient({
   currentMember: { id: string; role: string };
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
   const [filter, setFilter] = useState("all");
-  const [error, setError] = useState("");
+  const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [commentTaskId, setCommentTaskId] = useState<string | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
 
   const canCreate = ["owner", "co_founder", "lead"].includes(currentMember.role);
   const canDelete = ["owner", "co_founder"].includes(currentMember.role);
+
+  const descWordCount = countWords(description);
+  const isOverLimit = descWordCount > MAX_DESCRIPTION_WORDS;
 
   const filteredTasks =
     filter === "all" ? tasks : tasks.filter((t) => t.status === filter);
 
   const handleCreate = async (formData: FormData) => {
+    if (isOverLimit) {
+      toast.error(`Description cannot exceed ${MAX_DESCRIPTION_WORDS} words.`);
+      return;
+    }
+
     setLoading(true);
-    setError("");
     const res = await createTask(formData);
     setLoading(false);
 
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
     } else {
+      toast.success("Task created.");
       formRef.current?.reset();
+      setDescription("");
+      router.refresh();
+    }
+  };
+
+  const handleAdvance = async (taskId: string, comment?: string) => {
+    setBusyTaskId(taskId);
+    const res = await advanceTaskStatus(taskId, comment);
+    setBusyTaskId(null);
+
+    if (res?.error) {
+      toast.error(res.error);
+      return;
+    }
+
+    toast.success("Task status updated.");
+    setCommentTaskId(null);
+    setReviewNote("");
+    router.refresh();
+  };
+
+  const handleReview = async (
+    taskId: string,
+    decision: "accept" | "decline"
+  ) => {
+    setBusyTaskId(taskId);
+    const res = await reviewTask(taskId, decision);
+    setBusyTaskId(null);
+
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success(
+        decision === "accept"
+          ? "Task accepted and marked Done."
+          : "Task declined and sent to Redo."
+      );
+      router.refresh();
     }
   };
 
   const handleDelete = async (taskId: string) => {
-    setError("");
     const res = await deleteTask(taskId);
-    if (res?.error) setError(res.error);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Task deleted.");
+      router.refresh();
+    }
   };
 
   return (
@@ -91,6 +178,31 @@ export default function TasksClient({
                 name="project"
                 defaultValue="APTA"
                 className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+              />
+            </div>
+
+            <div className="space-y-1.5 lg:col-span-3">
+              <div className="flex items-center justify-between">
+                <label className="readout block">Description</label>
+                <span
+                  className={`text-[11px] font-mono ${
+                    isOverLimit ? "text-red-400" : "text-mute"
+                  }`}
+                >
+                  {descWordCount} / {MAX_DESCRIPTION_WORDS} words
+                </span>
+              </div>
+              <textarea
+                name="description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Briefly explain the task scope and expected output..."
+                className={`w-full px-3 py-2 rounded-lg bg-raised border text-sm text-chalk focus:outline-none ${
+                  isOverLimit
+                    ? "border-red-500 focus:border-red-500"
+                    : "border-line focus:border-volt"
+                }`}
               />
             </div>
 
@@ -145,15 +257,13 @@ export default function TasksClient({
             <div className="flex items-end">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isOverLimit}
                 className="w-full py-2 px-4 rounded-lg bg-volt text-ink font-medium text-sm hover:opacity-90 transition cursor-pointer disabled:opacity-50"
               >
                 {loading ? "Adding..." : "Add Task"}
               </button>
             </div>
           </div>
-
-          {error && <p className="text-xs text-alert">{error}</p>}
         </form>
       )}
 
@@ -176,93 +286,240 @@ export default function TasksClient({
         ))}
       </div>
 
-      {/* Tasks List */}
+      {/* Tasks Table */}
       <div className="panel overflow-hidden">
         {!filteredTasks.length ? (
           <p className="text-sm text-mute p-6">No tasks match this filter.</p>
         ) : (
-          <div className="divide-y divide-line">
-            {filteredTasks.map((task) => {
-              const isRedo = task.status === "redo";
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[1050px]">
+              <thead>
+                <tr className="border-b border-line bg-raised/40">
+                  <th className="py-3 px-4 readout font-medium w-14">Sl. No.</th>
+                  <th className="py-3 px-4 readout font-medium">Task</th>
+                  <th className="py-3 px-4 readout font-medium w-56">
+                    Description
+                  </th>
+                  <th className="py-3 px-4 readout font-medium">Assigned To</th>
+                  <th className="py-3 px-4 readout font-medium">Assigned By</th>
+                  <th className="py-3 px-4 readout font-medium">Assigned On</th>
+                  <th className="py-3 px-4 readout font-medium">Deadline</th>
+                  <th className="py-3 px-4 readout font-medium">Status</th>
+                  <th className="py-3 px-4 readout font-medium text-right">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {filteredTasks.map((task, idx) => {
+                  const isRedo = task.status === "redo";
+                  const isAssignee = task.assignee_id === currentMember.id;
+                  const isCreator = task.created_by === currentMember.id;
+                  const hasHigherRank =
+                    (ROLE_RANK[currentMember.role] ?? 0) >
+                    (ROLE_RANK[task.creator?.role ?? ""] ?? 0);
+                  const canReview = isCreator || hasHigherRank;
+                  const canActivateReviewButtons =
+                    task.status === "review" && canReview;
+                  const isBusy = busyTaskId === task.id;
 
-              return (
-                <div
-                  key={task.id}
-                  className={`p-4 md:px-6 flex flex-col md:flex-row md:items-start justify-between gap-4 transition ${
-                    isRedo
-                      ? "bg-red-500/5 border-l-2 border-l-red-500"
-                      : "hover:bg-raised/40"
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-medium text-chalk">
-                        {task.title}
-                      </p>
-                      <span className="readout px-2 py-0.5 rounded bg-raised text-mute">
-                        {task.project}
-                      </span>
-                      <span
-                        className={`readout px-2 py-0.5 rounded ${
-                          task.priority === "high"
-                            ? "bg-alert/15 text-alert"
-                            : "bg-volt-wash text-volt-ink"
-                        }`}
-                      >
-                        {task.priority}
-                      </span>
-                      {isRedo && (
-                        <span className="readout px-2 py-0.5 rounded bg-red-500/15 text-red-400 font-semibold">
-                          REDO
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-mute">
-                      Assignee:{" "}
-                      <span className="text-chalk">
+                  return (
+                    <tr
+                      key={task.id}
+                      className={`align-top transition ${
+                        isRedo
+                          ? "bg-red-500/5 border-l-2 border-l-red-500"
+                          : "hover:bg-raised/30"
+                      }`}
+                    >
+                      <td className="py-3.5 px-4 text-xs font-mono text-mute">
+                        {idx + 1}
+                      </td>
+
+                      <td className="py-3.5 px-4 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-medium text-chalk">
+                            {task.title}
+                          </p>
+                          {task.doc_url && (
+                            <a
+                              href={task.doc_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-volt-ink hover:opacity-80"
+                              title="Open linked doc"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="readout px-1.5 py-0.5 rounded bg-raised text-mute text-[10px]">
+                            {task.project}
+                          </span>
+                          <span
+                            className={`readout px-1.5 py-0.5 rounded text-[10px] ${
+                              task.priority === "high"
+                                ? "bg-alert/15 text-alert"
+                                : "bg-volt-wash text-volt-ink"
+                            }`}
+                          >
+                            {task.priority}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-xs text-mute leading-relaxed max-w-[240px]">
+                        {task.description ? (
+                          <p className="break-words">{task.description}</p>
+                        ) : (
+                          <span>—</span>
+                        )}
+                        {task.review_comment && (
+                          <p className="mt-1.5 text-[11px] text-chalk/80">
+                            <span className="font-medium">Note:</span>{" "}
+                            {task.review_comment}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 text-xs text-chalk whitespace-nowrap">
                         {task.assignee?.full_name ?? "Unassigned"}
-                      </span>
-                      {task.due_date ? ` • Due ${task.due_date}` : ""}
-                    </p>
-                  </div>
+                      </td>
 
-                  <div className="flex items-start gap-3">
-                    {task.doc_url && (
-                      <a
-                        href={task.doc_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-1.5 rounded hover:bg-raised text-volt-ink"
-                        title="Open linked doc"
-                      >
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    )}
+                      <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap">
+                        {task.creator?.full_name ?? "—"}
+                      </td>
 
-                    <TaskControls
-                      taskId={task.id}
-                      status={task.status}
-                      reviewComment={task.review_comment}
-                      assigneeId={task.assignee_id}
-                      creatorId={task.created_by}
-                      creatorRole={task.creator?.role ?? null}
-                      currentUserId={currentMember.id}
-                      currentUserRole={currentMember.role}
-                    />
+                      <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
+                        {formatDate(task.created_at)}
+                      </td>
 
-                    {canDelete && (
-                      <button
-                        onClick={() => handleDelete(task.id)}
-                        className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
-                        title="Delete task"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                      <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
+                        {formatDate(task.due_date)}
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex flex-col gap-1.5 items-start">
+                          <span
+                            className={`px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider border ${
+                              task.status === "redo"
+                                ? "border-red-500 bg-red-500/15 text-red-400 font-semibold"
+                                : task.status === "done"
+                                ? "border-volt/50 bg-volt-wash text-volt-ink"
+                                : task.status === "review"
+                                ? "border-amber-400/50 bg-amber-400/10 text-amber-300"
+                                : "border-line bg-panel text-mute"
+                            }`}
+                          >
+                            {task.status.replace("_", " ")}
+                          </span>
+
+                          {/* Assignee one-step forward control */}
+                          {isAssignee &&
+                            (task.status === "todo" ||
+                              task.status === "redo") && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleAdvance(task.id)}
+                                className="text-[11px] font-medium text-volt-ink hover:underline cursor-pointer disabled:opacity-50"
+                              >
+                                {task.status === "redo"
+                                  ? "Restart Task →"
+                                  : "Start Task →"}
+                              </button>
+                            )}
+
+                          {isAssignee &&
+                            task.status === "in_progress" &&
+                            commentTaskId !== task.id && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setCommentTaskId(task.id);
+                                  setReviewNote("");
+                                }}
+                                className="text-[11px] font-medium text-volt-ink hover:underline cursor-pointer disabled:opacity-50"
+                              >
+                                Submit for Review →
+                              </button>
+                            )}
+
+                          {isAssignee &&
+                            task.status === "in_progress" &&
+                            commentTaskId === task.id && (
+                              <div className="flex flex-col gap-1.5 w-48 mt-1">
+                                <textarea
+                                  rows={2}
+                                  value={reviewNote}
+                                  onChange={(e) =>
+                                    setReviewNote(e.target.value)
+                                  }
+                                  placeholder="Add review note..."
+                                  className="w-full rounded border border-line bg-ink px-2 py-1 text-[11px] text-chalk focus:outline-none focus:border-volt"
+                                />
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setCommentTaskId(null)}
+                                    className="text-[10px] text-mute hover:text-chalk"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleAdvance(task.id, reviewNote)
+                                    }
+                                    className="px-2 py-0.5 rounded bg-volt text-ink text-[10px] font-semibold disabled:opacity-50"
+                                  >
+                                    Send
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={!canActivateReviewButtons || isBusy}
+                            onClick={() => handleReview(task.id, "accept")}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-volt text-void hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canActivateReviewButtons || isBusy}
+                            onClick={() => handleReview(task.id, "decline")}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                          >
+                            Decline
+                          </button>
+
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(task.id)}
+                              className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
+                              title="Delete task"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

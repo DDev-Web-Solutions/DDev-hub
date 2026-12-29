@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
+import { passwordChangedEmail, sendEmail } from "@/lib/email";
 
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient();
@@ -77,7 +78,7 @@ export async function markPasswordChanged() {
       password_changed_at: new Date().toISOString(),
     })
     .eq("email", user.email)
-    .select("id")
+    .select("id, full_name")
     .single();
 
   if (error) return { error: error.message };
@@ -86,6 +87,12 @@ export async function markPasswordChanged() {
     email: user.email,
     source: "profile",
   });
+
+  // Send password changed security alert
+  const { subject, html } = passwordChangedEmail({
+    fullName: member?.full_name || "Team Member",
+  });
+  await sendEmail({ to: user.email, subject, html });
 
   revalidatePath("/dashboard/profile");
   return { success: true };

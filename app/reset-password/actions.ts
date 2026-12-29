@@ -3,14 +3,18 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { redirect } from "next/navigation";
+import { validatePasswordPolicy } from "@/lib/passwordPolicy";
+import { passwordChangedEmail, sendEmail } from "@/lib/email";
 
 export async function completePasswordReset(formData: FormData) {
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
 
-  if (password.length < 8) {
-    return { error: "Password must be at least 8 characters." };
+  const policyError = validatePasswordPolicy(password);
+  if (policyError) {
+    return { error: policyError };
   }
+
   if (password !== confirm) {
     return { error: "Passwords do not match." };
   }
@@ -39,7 +43,7 @@ export async function completePasswordReset(formData: FormData) {
       password_changed_at: new Date().toISOString(),
     })
     .eq("email", user.email)
-    .select("is_new_joiner, onboarding_completed")
+    .select("full_name, is_new_joiner, onboarding_completed")
     .single();
 
   if (dbError) {
@@ -48,7 +52,13 @@ export async function completePasswordReset(formData: FormData) {
     };
   }
 
-  // 3. Route based on new-joiner status
+  // 3. Send password changed security alert
+  const { subject, html } = passwordChangedEmail({
+    fullName: member?.full_name || "Team Member",
+  });
+  await sendEmail({ to: user.email, subject, html });
+
+  // 4. Route based on new-joiner status
   if (member?.is_new_joiner && !member?.onboarding_completed) {
     redirect("/onboarding");
   }

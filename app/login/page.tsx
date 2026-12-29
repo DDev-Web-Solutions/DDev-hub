@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import PasswordInput from "@/components/PasswordInput";
 
@@ -9,16 +10,14 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail.endsWith(".ddev@gmail.com")) {
-      setError("Only .ddev@gmail.com accounts are allowed.");
+      toast.error("Only .ddev@gmail.com accounts are allowed.");
       return;
     }
 
@@ -30,11 +29,12 @@ export default function LoginPage() {
     });
 
     if (signInError) {
-      setError(signInError.message);
+      toast.error(signInError.message);
       setLoading(false);
       return;
     }
 
+    toast.success("Signed in successfully.");
     router.push("/dashboard");
     router.refresh();
   };
@@ -76,8 +76,6 @@ export default function LoginPage() {
               className="py-2.5"
             />
           </div>
-
-          {error && <p className="text-xs text-alert">{error}</p>}
 
           <button
             type="submit"

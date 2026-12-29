@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
 import { submitStandup } from "./actions";
 
 type Standup = {
@@ -21,19 +22,22 @@ export default function StandupsClient({
   standups: Standup[];
   myTodayStandup: Standup | null;
 }) {
-  const [status, setStatus] = useState<{ error?: string; ok?: string }>({});
   const [loading, setLoading] = useState(false);
+  const [selectedDate, setSelectedDate] = useState("");
+
+  const filteredStandups = selectedDate
+    ? standups.filter((s) => s.standup_date === selectedDate)
+    : standups;
 
   const handleSubmit = async (formData: FormData) => {
     setLoading(true);
-    setStatus({});
     const res = await submitStandup(formData);
     setLoading(false);
 
     if (res?.error) {
-      setStatus({ error: res.error });
+      toast.error(res.error);
     } else {
-      setStatus({ ok: "Daily check-in saved!" });
+      toast.success("Daily check-in saved!");
     }
   };
 
@@ -85,9 +89,6 @@ export default function StandupsClient({
           />
         </div>
 
-        {status.error && <p className="text-xs text-alert">{status.error}</p>}
-        {status.ok && <p className="text-xs text-volt-ink">{status.ok}</p>}
-
         <button
           type="submit"
           disabled={loading}
@@ -103,14 +104,39 @@ export default function StandupsClient({
 
       {/* Team Feed */}
       <div className="space-y-4">
-        <h3 className="readout">Team Updates</h3>
-        {!standups.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="readout">Team Updates</p>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="px-3 py-1.5 rounded-lg bg-raised border border-line text-xs text-chalk focus:outline-none focus:border-volt"
+            />
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate("")}
+                className="px-2.5 py-1.5 rounded-lg border border-line text-xs text-mute hover:text-chalk transition cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!filteredStandups.length ? (
           <div className="panel p-6">
-            <p className="text-sm text-mute">No standups posted yet.</p>
+            <p className="text-sm text-mute">
+              {selectedDate
+                ? `No standups posted for ${selectedDate}.`
+                : "No standups posted yet."}
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {standups.map((s) => (
+            {filteredStandups.map((s) => (
               <div key={s.id} className="panel p-5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -131,16 +157,22 @@ export default function StandupsClient({
 
                 <div className="space-y-2 text-xs">
                   <div>
-                    <span className="text-mute uppercase font-mono">Yesterday: </span>
+                    <span className="text-mute uppercase font-mono">
+                      Yesterday:{" "}
+                    </span>
                     <span className="text-chalk">{s.yesterday}</span>
                   </div>
                   <div>
-                    <span className="text-mute uppercase font-mono">Today: </span>
+                    <span className="text-mute uppercase font-mono">
+                      Today:{" "}
+                    </span>
                     <span className="text-chalk">{s.today}</span>
                   </div>
                   {s.blockers && (
                     <div className="p-2 rounded bg-alert/10 border border-alert/20 text-alert">
-                      <span className="font-mono uppercase font-medium">Blocker: </span>
+                      <span className="font-mono uppercase font-medium">
+                        Blocker:{" "}
+                      </span>
                       {s.blockers}
                     </div>
                   )}

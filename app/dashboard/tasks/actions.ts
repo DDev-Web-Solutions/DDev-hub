@@ -3,6 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  sendEmail,
+  taskAssignedEmail,
+  taskReviewedEmail,
+} from "@/lib/email";
+
+const MAX_DESCRIPTION_WORDS = 200;
 
 const ROLE_RANK: Record<string, number> = {
   intern: 1,
@@ -51,6 +58,7 @@ export async function createTask(formData: FormData) {
   }
 
   const title = String(formData.get("title") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
   const project = String(formData.get("project") ?? "APTA").trim() || "APTA";
   const assigneeIdRaw = String(formData.get("assignee_id") ?? "").trim();
   const priority = String(formData.get("priority") ?? "medium").trim();
@@ -61,9 +69,17 @@ export async function createTask(formData: FormData) {
     return { error: "Task title is required." };
   }
 
+  const wordCount = description ? description.split(/\s+/).length : 0;
+  if (wordCount > MAX_DESCRIPTION_WORDS) {
+    return {
+      error: `Description cannot exceed ${MAX_DESCRIPTION_WORDS} words (currently ${wordCount}).`,
+    };
+  }
+
   const admin = createAdminClient();
   const { error } = await admin.from("tasks").insert({
     title,
+    description: description || null,
     project,
     status: "todo",
     priority,
@@ -74,6 +90,26 @@ export async function createTask(formData: FormData) {
   });
 
   if (error) return { error: error.message };
+
+  // Notify assigned user
+  if (assigneeIdRaw) {
+    const { data: assignee } = await admin
+      .from("team_members")
+      .select("email")
+      .eq("id", assigneeIdRaw)
+      .single();
+
+    if (assignee?.email) {
+      const { subject, html } = taskAssignedEmail({
+        title,
+        project,
+        assignedBy: member.full_name,
+        dueDate: dueDateRaw || null,
+        priority,
+      });
+      await sendEmail({ to: assignee.email, subject, html });
+    }
+  }
 
   revalidatePath("/dashboard/tasks");
   revalidatePath("/dashboard");
@@ -160,7 +196,8 @@ export async function advanceTaskStatus(
 // 2. Creator / higher-authority Accept (done) or Decline (redo)
 export async function reviewTask(
   taskId: string,
-  decision: "accept" | "decline"
+  decision: "accept" | "decline",
+  note?: string
 ) {
   const member = await getCurrentMember();
   if (!member) return { error: "Unauthorized" };
@@ -168,7 +205,7 @@ export async function reviewTask(
   const admin = createAdminClient();
   const { data: task, error: fetchError } = await admin
     .from("tasks")
-    .select("id, status, created_by")
+    .select("id, title, status, created_by, assignee_id")
     .eq("id", taskId)
     .single();
 
@@ -202,6 +239,25 @@ export async function reviewTask(
     .eq("id", taskId);
 
   if (error) return { error: error.message };
+
+  // Notify assignee of accept/decline (+ optional decline note)
+  if (task.assignee_id) {
+    const { data: assignee } = await admin
+      .from("team_members")
+      .select("email")
+      .eq("id", task.assignee_id)
+      .single();
+
+    if (assignee?.email) {
+      const { subject, html } = taskReviewedEmail({
+        title: task.title,
+        decision,
+        reviewerName: member.full_name,
+        note,
+      });
+      await sendEmail({ to: assignee.email, subject, html });
+    }
+  }
 
   revalidatePath("/dashboard/tasks");
   revalidatePath("/dashboard");

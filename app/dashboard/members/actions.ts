@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
+import { sendEmail, welcomeMemberEmail } from "@/lib/email";
 
 const DEFAULT_ONBOARDING_ITEMS = [
   { title: "Sign NDA & Team Agreement", description: "Complete and return your signed onboarding agreement.", sort_order: 1 },
@@ -41,6 +42,7 @@ export async function createTeamMember(formData: FormData) {
   const tempPassword = String(formData.get("temp_password") ?? "");
   const role = String(formData.get("role") ?? "member");
   const department = String(formData.get("department") ?? "Engineering").trim();
+  const team = String(formData.get("team") ?? "").trim();
   const isNewJoiner = formData.get("is_new_joiner") === "on";
 
   if (!fullName || !email || !tempPassword) {
@@ -68,6 +70,7 @@ export async function createTeamMember(formData: FormData) {
       full_name: fullName,
       role,
       department,
+      team: team || null,
       is_active: true,
       must_change_password: true,
       password_changed_at: new Date().toISOString(),
@@ -88,9 +91,20 @@ export async function createTeamMember(formData: FormData) {
     );
   }
 
+  // Send welcome email with login credentials & onboarding notice
+  const { subject, html } = welcomeMemberEmail({
+    fullName,
+    email,
+    tempPassword,
+    isNewJoiner,
+  });
+  await sendEmail({ to: email, subject, html });
+
   await logAudit(caller.id, "member_created", {
     email,
     role,
+    department,
+    team: team || null,
     is_new_joiner: isNewJoiner,
   });
 

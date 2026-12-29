@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { advanceTaskStatus, reviewTask } from "@/app/dashboard/tasks/actions";
 
 const ROLE_RANK: Record<string, number> = {
@@ -32,7 +33,6 @@ export function TaskControls({
   currentUserRole: string;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [showCommentBox, setShowCommentBox] = useState(false);
   const [comment, setComment] = useState("");
   const router = useRouter();
@@ -45,13 +45,15 @@ export function TaskControls({
 
   async function handleAdvance(withComment?: string) {
     setBusy(true);
-    setError(null);
     const res = await advanceTaskStatus(taskId, withComment);
     setBusy(false);
+
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
       return;
     }
+
+    toast.success("Task status updated.");
     setShowCommentBox(false);
     setComment("");
     router.refresh();
@@ -59,11 +61,19 @@ export function TaskControls({
 
   async function handleReview(decision: "accept" | "decline") {
     setBusy(true);
-    setError(null);
     const res = await reviewTask(taskId, decision);
     setBusy(false);
-    if (res?.error) setError(res.error);
-    else router.refresh();
+
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success(
+        decision === "accept"
+          ? "Task accepted and marked Done."
+          : "Task declined and sent to Redo."
+      );
+      router.refresh();
+    }
   }
 
   return (
@@ -144,10 +154,7 @@ export function TaskControls({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setShowCommentBox(false);
-                setError(null);
-              }}
+              onClick={() => setShowCommentBox(false)}
               className="px-2.5 py-1 rounded text-[11px] text-mute hover:text-chalk transition"
             >
               Cancel
@@ -165,13 +172,13 @@ export function TaskControls({
       )}
 
       {/* Show submitted comment for reviewers & context */}
-      {reviewComment && (status === "review" || status === "redo" || status === "done") && (
-        <p className="text-[11px] text-mute max-w-xs text-right">
-          <span className="text-chalk/80 font-medium">Note:</span> {reviewComment}
-        </p>
-      )}
-
-      {error && <p className="text-[11px] text-red-400">{error}</p>}
+      {reviewComment &&
+        (status === "review" || status === "redo" || status === "done") && (
+          <p className="text-[11px] text-mute max-w-xs text-right">
+            <span className="text-chalk/80 font-medium">Note:</span>{" "}
+            {reviewComment}
+          </p>
+        )}
     </div>
   );
 }

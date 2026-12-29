@@ -1,38 +1,54 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { toast } from "sonner";
 import { createTeamMember } from "./actions";
+import {
+  DEPARTMENTS,
+  TEAMS_BY_DEPARTMENT,
+  type Department,
+} from "@/lib/orgStructure";
 
 export default function AddMemberForm() {
   const formRef = useRef<HTMLFormElement>(null);
-  const [status, setStatus] = useState<{ error?: string; success?: string }>({});
   const [loading, setLoading] = useState(false);
+  const [department, setDepartment] = useState<Department>("Engineering");
+  const [team, setTeam] = useState<string>(
+    TEAMS_BY_DEPARTMENT["Engineering"][0]
+  );
+
+  const handleDepartmentChange = (value: string) => {
+    const nextDept = value as Department;
+    setDepartment(nextDept);
+    const nextTeams = TEAMS_BY_DEPARTMENT[nextDept] ?? [];
+    setTeam(nextTeams[0] ?? "");
+  };
 
   const handleSubmit = async (formData: FormData) => {
     setLoading(true);
-    setStatus({});
 
     const res = await createTeamMember(formData);
     setLoading(false);
 
     if (res?.error) {
-      setStatus({ error: res.error });
+      toast.error(res.error);
     } else {
-      setStatus({ success: "Account created! Share the temp password securely." });
+      toast.success("Account created! Share the temp password securely.");
       formRef.current?.reset();
+      setDepartment("Engineering");
+      setTeam(TEAMS_BY_DEPARTMENT["Engineering"][0]);
     }
   };
 
+  const availableTeams = TEAMS_BY_DEPARTMENT[department] ?? [];
+
   return (
-    <form
-      ref={formRef}
-      action={handleSubmit}
-      className="panel p-6 space-y-4"
-    >
+    <form ref={formRef} action={handleSubmit} className="panel p-6 space-y-4">
       <div>
         <h2 className="text-lg font-medium text-chalk">Add Team Member</h2>
         <p className="text-xs text-mute mt-0.5">
-          Only <span className="text-chalk">.ddev@gmail.com</span> emails are allowed. They will be forced to reset this password on first login.
+          Only <span className="text-chalk">.ddev@gmail.com</span> emails are
+          allowed. They will be forced to reset this password on first login.
         </p>
       </div>
 
@@ -86,21 +102,47 @@ export default function AddMemberForm() {
 
         <div className="space-y-1.5">
           <label className="readout block">Department</label>
-          <input
+          <select
             name="department"
-            defaultValue="Engineering"
-            placeholder="Engineering, Design, Ops..."
+            value={department}
+            onChange={(e) => handleDepartmentChange(e.target.value)}
+            required
             className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
-          />
+          >
+            {DEPARTMENTS.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
         </div>
+
+        <div className="space-y-1.5">
+          <label className="readout block">Team</label>
+          <select
+            name="team"
+            value={team}
+            onChange={(e) => setTeam(e.target.value)}
+            required={availableTeams.length > 0}
+            className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+          >
+            {availableTeams.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <label className="flex items-center gap-2 text-sm text-chalk cursor-pointer md:col-span-2">
-  <input
-    type="checkbox"
-    name="is_new_joiner"
-    className="w-4 h-4 accent-[#c8f04a]"
-  />
-  New Joiner? (Must complete onboarding formalities before accessing dashboard)
-</label>
+          <input
+            type="checkbox"
+            name="is_new_joiner"
+            className="w-4 h-4 accent-[#c8f04a]"
+          />
+          New Joiner? (Must complete onboarding formalities before accessing
+          dashboard)
+        </label>
 
         <div className="flex items-end">
           <button
@@ -112,9 +154,6 @@ export default function AddMemberForm() {
           </button>
         </div>
       </div>
-
-      {status.error && <p className="text-xs text-alert">{status.error}</p>}
-      {status.success && <p className="text-xs text-volt-ink">{status.success}</p>}
     </form>
   );
 }

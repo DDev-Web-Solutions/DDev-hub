@@ -1,22 +1,41 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import PasswordInput from "@/components/PasswordInput";
+import PasswordChecklist from "@/components/PasswordChecklist";
+import { isPasswordStrong, validatePasswordPolicy } from "@/lib/passwordPolicy";
 import { completePasswordReset } from "./actions";
 
 export default function ResetPasswordPage() {
-  const [error, setError] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (formData: FormData) => {
-    setError("");
-    setLoading(true);
+  const policyValid = isPasswordStrong(password);
+  const matches = password.length > 0 && password === confirm;
 
+  const handleSubmit = async (formData: FormData) => {
+    const policyError = validatePasswordPolicy(password);
+    if (policyError) {
+      toast.error(policyError);
+      return;
+    }
+
+    if (password !== confirm) {
+      toast.error("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
     const res = await completePasswordReset(formData);
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
       setLoading(false);
+      return;
     }
+
+    toast.success("Password updated! Entering DDev Hub...");
   };
 
   return (
@@ -33,26 +52,34 @@ export default function ResetPasswordPage() {
         </div>
 
         <form action={handleSubmit} className="space-y-4">
-          <PasswordInput
-            name="password"
-            required
-            minLength={8}
-            placeholder="New password (min 8 chars)"
-            autoComplete="new-password"
-            className="py-2.5"
-          />
+          <div className="space-y-2">
+            <PasswordInput
+              name="password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="New password (min 8 chars)"
+              autoComplete="new-password"
+              className="py-2.5"
+            />
+            <PasswordChecklist password={password} />
+          </div>
+
           <PasswordInput
             name="confirm"
             required
             minLength={8}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
             placeholder="Confirm new password"
             autoComplete="new-password"
             className="py-2.5"
           />
-          {error && <p className="text-xs text-alert">{error}</p>}
+
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !policyValid || !matches}
             className="w-full py-3 px-4 rounded-lg bg-volt text-ink font-medium text-sm hover:opacity-90 transition cursor-pointer disabled:opacity-50"
           >
             {loading ? "Updating..." : "Save Password & Continue"}

@@ -27,11 +27,11 @@ export default async function MeetingsPage() {
   const canManage = ["owner", "co_founder", "lead"].includes(currentMember.role);
 
   return (
-    <div className="max-w-5xl space-y-6">
-      <div>
+    <div className="w-full space-y-6">
+      {/* <div>
         <p className="readout">Workspace</p>
         <h1 className="text-3xl font-semibold text-chalk mt-1">Meetings</h1>
-      </div>
+      </div> */}
 
       <MeetingsClient meetings={meetings ?? []} canManage={canManage} />
     </div>

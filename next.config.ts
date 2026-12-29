@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     serverActions: {
       allowedOrigins: [
         "localhost:3000",
+        "hub.ddev.codes",
+        "*.vercel.app",
         "*.app.github.dev",
         "obscure-journey-g9p4vqpq95p2wrjg-3000.app.github.dev",
       ],

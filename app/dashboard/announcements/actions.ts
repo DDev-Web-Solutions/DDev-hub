@@ -2,6 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import {
+  announcementEmail,
+  getMemberEmailsByTags,
+  sendEmail,
+} from "@/lib/email";
 
 async function getCaller() {
   const supabase = await createClient();
@@ -12,7 +17,7 @@ async function getCaller() {
 
   const { data: member } = await supabase
     .from("team_members")
-    .select("id, role")
+    .select("id, role, full_name")
     .eq("email", user.email)
     .eq("is_active", true)
     .single();
@@ -31,20 +36,31 @@ export async function createAnnouncement(formData: FormData) {
   const isPinned = formData.get("is_pinned") === "on";
   const selectedTags = formData
     .getAll("tags")
-    .map((t) => String(t).trim().toLowerCase())
+    .map((t) => String(t).trim())
     .filter(Boolean);
+  const targetTags = selectedTags.length ? selectedTags : ["all"];
 
   if (!title || !body) return { error: "Title and message are required." };
 
   const { error } = await supabase.from("announcements").insert({
     title,
     body,
-    target_tags: selectedTags.length ? selectedTags : ["all"],
+    target_tags: targetTags,
     is_pinned: isPinned,
     created_by: member.id,
   });
 
   if (error) return { error: error.message };
+
+  // Notify only members matching the selected tags (or all)
+  const recipients = await getMemberEmailsByTags(targetTags);
+  const { subject, html } = announcementEmail({
+    title,
+    body,
+    announcedBy: member.full_name,
+    tags: targetTags,
+  });
+  await sendEmail({ to: recipients, subject, html });
 
   revalidatePath("/dashboard/announcements");
   revalidatePath("/dashboard");

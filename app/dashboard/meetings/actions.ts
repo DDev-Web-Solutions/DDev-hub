@@ -2,6 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getMemberEmailsByTags,
+  meetingScheduledEmail,
+  sendEmail,
+} from "@/lib/email";
 
 async function getCaller() {
   const supabase = await createClient();
@@ -13,7 +18,7 @@ async function getCaller() {
 
   const { data: member } = await supabase
     .from("team_members")
-    .select("id, role")
+    .select("id, role, full_name")
     .eq("email", user.email)
     .eq("is_active", true)
     .single();
@@ -31,22 +36,52 @@ export async function createMeeting(formData: FormData) {
   const scheduledAt = String(formData.get("scheduled_at") ?? "");
   const meetUrl = String(formData.get("meet_url") ?? "").trim() || null;
   const notesUrl = String(formData.get("notes_url") ?? "").trim() || null;
+  const selectedTags = formData
+    .getAll("tags")
+    .map((t) => String(t).trim())
+    .filter(Boolean);
+
+  const hasAll =
+    !selectedTags.length ||
+    selectedTags.some((t) => t.toLowerCase() === "all");
+  const targetTags = hasAll ? ["all"] : selectedTags;
 
   if (!title || !scheduledAt) {
     return { error: "Title and date/time are required." };
   }
 
+  const parsedDate = new Date(scheduledAt);
+  if (Number.isNaN(parsedDate.getTime())) {
+    return { error: "Please provide a valid date and time." };
+  }
+
+  const isoScheduled = parsedDate.toISOString();
+
   const { error } = await supabase.from("meetings").insert({
     title,
-    scheduled_at: new Date(scheduledAt).toISOString(),
+    scheduled_at: isoScheduled,
     meet_url: meetUrl,
     notes_url: notesUrl,
+    target_tags: targetTags,
     created_by: member.id,
   });
 
   if (error) return { error: error.message };
 
+  // Notify only members matching the tagged departments/teams
+  const recipients = await getMemberEmailsByTags(targetTags);
+  const { subject, html } = meetingScheduledEmail({
+    title,
+    scheduledAt: isoScheduled,
+    meetUrl,
+    notesUrl,
+    targetTags,
+    createdByName: member.full_name,
+  });
+  await sendEmail({ to: recipients, subject, html });
+
   revalidatePath("/dashboard/meetings");
+  revalidatePath("/dashboard");
   return { success: true };
 }
 
@@ -60,5 +95,6 @@ export async function deleteMeeting(id: string) {
   if (error) return { error: error.message };
 
   revalidatePath("/dashboard/meetings");
+  revalidatePath("/dashboard");
   return { success: true };
 }

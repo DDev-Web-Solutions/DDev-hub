@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { ExternalLink, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { createResource, deleteResource } from "./actions";
 
 type Resource = {
@@ -23,7 +24,6 @@ export default function DocsClient({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [filter, setFilter] = useState("all");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const filtered =
@@ -33,21 +33,24 @@ export default function DocsClient({
 
   const handleCreate = async (formData: FormData) => {
     setLoading(true);
-    setError("");
     const res = await createResource(formData);
     setLoading(false);
 
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
     } else {
+      toast.success("Resource added.");
       formRef.current?.reset();
     }
   };
 
   const handleDelete = async (id: string) => {
-    setError("");
     const res = await deleteResource(id);
-    if (res?.error) setError(res.error);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Resource deleted.");
+    }
   };
 
   return (
@@ -93,8 +96,6 @@ export default function DocsClient({
               />
             </div>
           </div>
-
-          {error && <p className="text-xs text-alert">{error}</p>}
 
           <button
             type="submit"

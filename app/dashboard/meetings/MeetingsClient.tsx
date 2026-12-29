@@ -2,7 +2,9 @@
 
 import { useState, useRef } from "react";
 import { Video, FileText, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { createMeeting, deleteMeeting } from "./actions";
+import { DEPARTMENT_TAGS } from "@/lib/orgStructure";
 
 type Meeting = {
   id: string;
@@ -10,6 +12,7 @@ type Meeting = {
   meet_url: string | null;
   notes_url: string | null;
   scheduled_at: string;
+  target_tags?: string[] | null;
 };
 
 export default function MeetingsClient({
@@ -20,26 +23,28 @@ export default function MeetingsClient({
   canManage: boolean;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleCreate = async (formData: FormData) => {
     setLoading(true);
-    setError("");
     const res = await createMeeting(formData);
     setLoading(false);
 
     if (res?.error) {
-      setError(res.error);
+      toast.error(res.error);
     } else {
+      toast.success("Meeting scheduled & team notified.");
       formRef.current?.reset();
     }
   };
 
   const handleDelete = async (id: string) => {
-    setError("");
     const res = await deleteMeeting(id);
-    if (res?.error) setError(res.error);
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Meeting deleted.");
+    }
   };
 
   return (
@@ -90,7 +95,30 @@ export default function MeetingsClient({
             </div>
           </div>
 
-          {error && <p className="text-xs text-alert">{error}</p>}
+          {/* Department Tagging for Resend Email Segregation */}
+          <div className="space-y-2">
+            <label className="readout block">Notify Departments / Teams</label>
+            <div className="flex flex-wrap gap-2">
+              {DEPARTMENT_TAGS.map((tag) => (
+                <label
+                  key={tag}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-raised border border-line text-xs text-chalk cursor-pointer hover:border-volt transition"
+                >
+                  <input
+                    type="checkbox"
+                    name="tags"
+                    value={tag}
+                    defaultChecked={tag === "all"}
+                    className="w-3.5 h-3.5 accent-[#c8f04a]"
+                  />
+                  <span className={tag === "all" ? "uppercase" : ""}>{tag}</span>
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] text-mute">
+              Only active members in the checked departments will receive the meeting email.
+            </p>
+          </div>
 
           <button
             type="submit"
@@ -112,8 +140,18 @@ export default function MeetingsClient({
                 key={m.id}
                 className="p-4 md:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-raised/40 transition"
               >
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-chalk">{m.title}</p>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-chalk">{m.title}</p>
+                    {(m.target_tags?.length ? m.target_tags : ["all"]).map((t) => (
+                      <span
+                        key={t}
+                        className="readout px-2 py-0.5 rounded bg-raised text-chalk/80 text-[10px]"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                   <p className="text-xs text-mute font-mono">
                     {new Date(m.scheduled_at).toLocaleString("en-IN", {
                       dateStyle: "medium",
@@ -122,7 +160,7 @@ export default function MeetingsClient({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                   {m.meet_url && (
                     <a
                       href={m.meet_url}
