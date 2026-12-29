@@ -3,8 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-const FROM = process.env.EMAIL_FROM || "DDev Hub <noreply@hub.ddev.codes>";
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@ddev.codes";
+const FROM = (process.env.EMAIL_FROM || "DDev Hub <noreply@hub.ddev.codes>").replace(/^["']|["']$/g, "");
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@ddev.codes").replace(/^["']|["']$/g, "");
 export const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL || "https://hub.ddev.codes";
 
