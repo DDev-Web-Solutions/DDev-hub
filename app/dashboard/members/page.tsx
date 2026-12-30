@@ -1,23 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AddMemberForm from "./AddMemberForm";
-import MemberRowActions from "./MemberRowActions";
-
-function getStatusBadge(status: string | null, isActive: boolean) {
-  if (!isActive) {
-    return { label: "Deactivated", className: "bg-alert/15 text-alert" };
-  }
-  switch (status) {
-    case "working":
-      return { label: "Working", className: "bg-sky-500/15 text-sky-300" };
-    case "busy_pa":
-      return { label: "Busy (P/A)", className: "bg-amber-500/15 text-amber-300" };
-    case "leave":
-      return { label: "Leave", className: "bg-alert/15 text-alert" };
-    default:
-      return { label: "Available", className: "bg-volt-wash text-volt-ink" };
-  }
-}
+import TeamDirectoryTable from "./TeamDirectoryTable";
 
 export default async function MembersPage() {
   const supabase = await createClient();
@@ -59,86 +43,10 @@ export default async function MembersPage() {
     <div className="w-full space-y-8">
       <AddMemberForm />
 
-      <div className="panel overflow-hidden">
-        <div className="px-6 py-4 border-b border-line flex items-center justify-between">
-          <h2 className="text-lg font-medium text-chalk">Team Directory</h2>
-          <span className="readout">{members?.length ?? 0} total</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-left">
-                <th className="py-3 px-4 readout">Name</th>
-                <th className="py-3 px-4 readout">Department</th>
-                <th className="py-3 px-4 readout">Team</th>
-                <th className="py-3 px-4 readout">Email</th>
-                <th className="py-3 px-4 readout">Status</th>
-                <th className="py-3 px-4 readout">Role / Kill Switch</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {!members?.length ? (
-                <tr>
-                  <td colSpan={6} className="py-6 px-4 text-sm text-mute">
-                    No team members found.
-                  </td>
-                </tr>
-              ) : (
-                members.map((m) => {
-                  const badge = getStatusBadge(
-                    m.availability_status,
-                    m.is_active
-                  );
-                  return (
-                    <tr key={m.id} className="hover:bg-raised/40 transition">
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <p className="text-sm font-medium text-chalk">
-                          {m.full_name}
-                        </p>
-                      </td>
-                      <td className="py-4 px-4 text-sm text-mute whitespace-nowrap">
-                        {m.department}
-                      </td>
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <span className="readout px-2 py-0.5 rounded bg-raised text-chalk/90">
-                          {m.team || "—"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4 text-xs text-mute font-mono whitespace-nowrap">
-                        {m.email}
-                      </td>
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <div className="flex flex-col items-start gap-1">
-                          <span
-                            className={`readout px-2 py-0.5 rounded ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
-                          {m.must_change_password && (
-                            <span className="text-[11px] text-alert">
-                              Password reset pending
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <MemberRowActions
-                          memberId={m.id}
-                          email={m.email}
-                          role={m.role}
-                          isActive={m.is_active}
-                          isSelf={m.id === currentMember.id}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <TeamDirectoryTable
+        members={members ?? []}
+        currentMemberId={currentMember.id}
+      />
 
       {/* Audit Log */}
       <div className="panel overflow-hidden">

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { KpiCard } from "@/components/KpiCard";
 import AvailabilityCard from "@/components/AvailabilityCard";
-import { Mail, Calendar, ArrowUpRight, AlertTriangle, Info } from "lucide-react";
+import WeeklyDigestCard from "@/components/WeeklyDigestCard";
+import TeamUtilizationTable from "@/components/TeamUtilizationTable";
+import { Mail, Calendar, ArrowUpRight } from "lucide-react";
 
 // 👉 CHANGE THIS DATE (YYYY-MM-DD) to set where standup counts start from
 const STANDUP_START_DATE = "2026-12-29";
@@ -36,41 +38,10 @@ type StandupRow = {
   created_at: string;
 };
 
-function ColumnHeaderInfo({
-  label,
-  description,
-  align = "left",
-}: {
-  label: string;
-  description: string;
-  align?: "left" | "right";
-}) {
-  return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      <span>{label}</span>
-      <span className="relative group inline-flex items-center">
-        <button
-          type="button"
-          aria-label={`About ${label}`}
-          className="text-mute hover:text-volt focus:text-volt focus:outline-none transition"
-        >
-          <Info className="w-3 h-3" />
-        </button>
-        <span
-          role="tooltip"
-          className={`pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150 absolute top-full mt-2 w-56 z-30 rounded-lg border border-line bg-ink/95 backdrop-blur p-2.5 shadow-xl text-[11px] font-normal normal-case tracking-normal text-chalk leading-relaxed text-left whitespace-normal ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
-        >
-          {description}
-        </span>
-      </span>
-    </span>
-  );
-}
-
 function isOverdue(task: TaskRow, todayStr: string) {
-  return Boolean(task.due_date && task.status !== "done" && task.due_date < todayStr);
+  return Boolean(
+    task.due_date && task.status !== "done" && task.due_date < todayStr
+  );
 }
 
 function isDueWithinDays(task: TaskRow, todayStr: string, maxStr: string) {
@@ -99,6 +70,35 @@ function calcFirstPassRate(tasks: TaskRow[]) {
   return Math.round((clean.length / done.length) * 100);
 }
 
+function makeTrend(
+  current: number,
+  previous: number,
+  unit: "%" | "" = "",
+  positiveWhenUp = true,
+  periodLabel = "last 7 days"
+) {
+  const diff = current - previous;
+  if (diff === 0) {
+    return {
+      direction: "flat" as const,
+      label: `0${unit}`,
+      tooltip: `No change compared to ${periodLabel} (${previous}${unit})`,
+      positiveWhenUp,
+    };
+  }
+  const direction = diff > 0 ? ("up" as const) : ("down" as const);
+  const abs = Math.abs(diff);
+  const sign = diff > 0 ? "+" : "-";
+  return {
+    direction,
+    label: `${sign}${abs}${unit}`,
+    tooltip: `${
+      diff > 0 ? "Up" : "Down"
+    } ${abs}${unit} from ${previous}${unit} in the ${periodLabel}`,
+    positiveWhenUp,
+  };
+}
+
 export default async function DashboardPage() {
   const supabase = await createClient();
 
@@ -112,15 +112,36 @@ export default async function DashboardPage() {
       )}`
     : "https://mail.google.com/mail/?view=cm&fs=1";
 
+  const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+  const sevenDaysAgoIso = sevenDaysAgo.toISOString();
+  const fourteenDaysAgoIso = fourteenDaysAgo.toISOString();
+
+  const rangeLabel = `${sevenDaysAgo.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  })} – ${now.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  })}`;
+
   const [
     { data: membersData, error: membersError },
     { data: tasksData, error: tasksError },
     { data: nextMeetings, error: meetingsError },
+    { count: meetingsLast7d, error: meetingsCountError },
+    { count: meetingsPrev7d, error: meetingsPrevCountError },
     { data: standupsData, error: standupsError },
   ] = await Promise.all([
     supabase
       .from("team_members")
-      .select("id, full_name, email, role, team, availability_status, leave_return_date, is_active")
+      .select(
+        "id, full_name, email, role, team, availability_status, leave_return_date, is_active"
+      )
       .eq("is_active", true),
     supabase
       .from("tasks")
@@ -131,19 +152,39 @@ export default async function DashboardPage() {
     supabase
       .from("meetings")
       .select("id, title, scheduled_at, meet_url")
-      .gte("scheduled_at", new Date().toISOString())
+      .gte("scheduled_at", now.toISOString())
       .order("scheduled_at", { ascending: true })
       .limit(1),
+    supabase
+      .from("meetings")
+      .select("id", { count: "exact", head: true })
+      .gte("scheduled_at", sevenDaysAgoIso)
+      .lte("scheduled_at", now.toISOString()),
+    supabase
+      .from("meetings")
+      .select("id", { count: "exact", head: true })
+      .gte("scheduled_at", fourteenDaysAgoIso)
+      .lt("scheduled_at", sevenDaysAgoIso),
     supabase
       .from("daily_standups")
       .select("id, member_id, created_at")
       .gte("created_at", `${STANDUP_START_DATE}T00:00:00+05:30`),
   ]);
 
-  if (membersError) console.error("[Dashboard membersError]", membersError.message);
+  if (membersError)
+    console.error("[Dashboard membersError]", membersError.message);
   if (tasksError) console.error("[Dashboard tasksError]", tasksError.message);
-  if (meetingsError) console.error("[Dashboard meetingsError]", meetingsError.message);
-  if (standupsError) console.error("[Dashboard standupsError]", standupsError.message);
+  if (meetingsError)
+    console.error("[Dashboard meetingsError]", meetingsError.message);
+  if (meetingsCountError)
+    console.error("[Dashboard meetingsCountError]", meetingsCountError.message);
+  if (meetingsPrevCountError)
+    console.error(
+      "[Dashboard meetingsPrevCountError]",
+      meetingsPrevCountError.message
+    );
+  if (standupsError)
+    console.error("[Dashboard standupsError]", standupsError.message);
 
   const members = (membersData ?? []) as MemberRow[];
   const allTasks = (tasksData ?? []) as TaskRow[];
@@ -164,11 +205,21 @@ export default async function DashboardPage() {
       )
   );
 
-  const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
   const in7Days = new Date(now);
   in7Days.setDate(now.getDate() + 7);
   const in7DaysStr = in7Days.toISOString().slice(0, 10);
+
+  // Scoped 14-day data for WeeklyDigestCard (last 7d vs prior 7d)
+  const digestTasks = allTasks.filter(
+    (t) =>
+      t.status === "redo" ||
+      (t.status === "done" &&
+        Boolean(t.completed_at && t.completed_at >= fourteenDaysAgoIso))
+  );
+  const digestStandups = standups.filter(
+    (s) => s.created_at >= fourteenDaysAgoIso
+  );
 
   // Org-wide stats (Founders)
   const totalTasks = allTasks.length;
@@ -183,7 +234,9 @@ export default async function DashboardPage() {
   const memberStats = members.map((m) => {
     const mine = allTasks.filter((t) => t.assignee_id === m.id);
     const mineOpen = mine.filter((t) => t.status !== "done");
-    const mineDue7 = mine.filter((t) => isDueWithinDays(t, todayStr, in7DaysStr));
+    const mineDue7 = mine.filter((t) =>
+      isDueWithinDays(t, todayStr, in7DaysStr)
+    );
     const mineOverdue = mine.filter((t) => isOverdue(t, todayStr));
     const mineReviewRedo = mine.filter((t) =>
       ["review", "redo"].includes(t.status)
@@ -218,12 +271,34 @@ export default async function DashboardPage() {
     ? allTasks.filter((t) => t.assignee_id === currentMember.id)
     : [];
   const myOpen = myTasks.filter((t) => t.status !== "done");
-  const myDue7 = myTasks.filter((t) => isDueWithinDays(t, todayStr, in7DaysStr));
+  const myDue7 = myTasks.filter((t) =>
+    isDueWithinDays(t, todayStr, in7DaysStr)
+  );
   const myReview = myTasks.filter((t) => t.status === "review").length;
   const myOnTimeRate = calcOnTimeRate(myTasks);
   const myFirstPassRate = calcFirstPassRate(myTasks);
 
   const displayedTasks = (isFounder ? allTasks : myTasks).slice(0, 5);
+
+  const prevWeekTasks = allTasks.filter(
+    (t) => !t.completed_at || t.completed_at < sevenDaysAgoIso
+  );
+  const prevDoneCount = prevWeekTasks.filter(
+    (t) =>
+      t.status === "done" &&
+      t.completed_at &&
+      t.completed_at < sevenDaysAgoIso
+  ).length;
+  const prevTotalCount = Math.max(1, prevWeekTasks.length);
+  const prevCompletionRate = Math.round((prevDoneCount / prevTotalCount) * 100);
+
+  const prevOverdueCount = allTasks.filter(
+    (t) =>
+      t.due_date &&
+      t.due_date < sevenDaysAgoIso.slice(0, 10) &&
+      (t.status !== "done" ||
+        (t.completed_at && t.completed_at >= sevenDaysAgoIso))
+  ).length;
 
   return (
     <div className="w-full space-y-6">
@@ -279,6 +354,13 @@ export default async function DashboardPage() {
             description="Percentage of all team tasks currently marked as Done (done ÷ total tasks)."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={makeTrend(
+              completionRate,
+              prevCompletionRate,
+              "%",
+              true,
+              "previous 7 days"
+            )}
           />
           <KpiCard
             label="Review Queue"
@@ -287,6 +369,7 @@ export default async function DashboardPage() {
             description="Number of team tasks currently in Review status awaiting founder/lead approval."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={makeTrend(reviewQueue, reviewQueue, "", false, "last week")}
           />
           <KpiCard
             label="Overdue (Team)"
@@ -296,6 +379,13 @@ export default async function DashboardPage() {
             description="Open team tasks whose due date has passed without being marked Done."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={makeTrend(
+              overdueOrg,
+              prevOverdueCount,
+              "",
+              false,
+              "last 7 days"
+            )}
           />
           <KpiCard
             label="Open / Members"
@@ -356,120 +446,24 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {/* Founders-only Team Utilization Table */}
-      {isFounder && (
-        <div className="panel p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-medium text-chalk">
-                Team Utilization & Performance
-              </h2>
-              <p className="text-[11px] text-mute">
-                Standups counted since {STANDUP_START_DATE} (max 1 per day per member)
-              </p>
-            </div>
-            <Link
-              href="/dashboard/members"
-              className="text-xs text-volt-ink hover:underline"
-            >
-              Manage team →
-            </Link>
-          </div>
+      {/* Weekly Sprint Digest */}
+      <WeeklyDigestCard
+        tasks={digestTasks}
+        standups={digestStandups}
+        members={members}
+        meetingsLast7d={meetingsLast7d ?? 0}
+        meetingsPrev7d={meetingsPrev7d ?? 0}
+        sevenDaysAgoIso={sevenDaysAgoIso}
+        fourteenDaysAgoIso={fourteenDaysAgoIso}
+        rangeLabel={rangeLabel}
+      />
 
-          <div className="overflow-x-auto pb-2">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-line text-[11px] uppercase tracking-wider text-mute">
-                  <th className="pb-3 pr-4 font-medium">Member</th>
-                  <th className="pb-3 px-3 font-medium">
-                    <ColumnHeaderInfo
-                      label="Open"
-                      description="Active tasks assigned to this member that are not yet marked Done."
-                    />
-                  </th>
-                  <th className="pb-3 px-3 font-medium">
-                    <ColumnHeaderInfo
-                      label="Due 7d"
-                      description="Open tasks assigned to this member with a due date within the next 7 days."
-                    />
-                  </th>
-                  <th className="pb-3 px-3 font-medium">
-                    <ColumnHeaderInfo
-                      label="Review / Redo"
-                      description="Tasks currently in Review (awaiting sign-off) or Redo (sent back for changes)."
-                    />
-                  </th>
-                  <th className="pb-3 px-3 font-medium">
-                    <ColumnHeaderInfo
-                      label="Overdue"
-                      description="Open tasks whose due date has passed without being marked Done."
-                      align="right"
-                    />
-                  </th>
-                  <th className="pb-3 px-3 font-medium">
-                    <ColumnHeaderInfo
-                      label="Done"
-                      description="Total tasks assigned to this member that have been marked Done."
-                      align="right"
-                    />
-                  </th>
-                  <th className="pb-3 px-3 font-medium">
-                    <ColumnHeaderInfo
-                      label="Standups"
-                      description={`Unique days this member submitted a standup since ${STANDUP_START_DATE} (max 1 per day).`}
-                      align="right"
-                    />
-                  </th>
-                  <th className="pb-3 pl-3 font-medium text-right">
-                    <ColumnHeaderInfo
-                      label="On-Time"
-                      description="Percentage of completed tasks (with due dates) finished on or before their due date."
-                      align="right"
-                    />
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line text-sm">
-                {memberStats.map((row) => (
-                  <tr key={row.member.id} className="hover:bg-raised/40">
-                    <td className="py-3 pr-4">
-                      <p className="font-medium text-chalk">
-                        {row.member.full_name}
-                      </p>
-                      <p className="text-[11px] text-mute">
-                        {row.member.team
-                          ? row.member.team.replaceAll("_", " ")
-                          : "Unassigned"}
-                      </p>
-                    </td>
-                    <td className="py-3 px-3 tnum text-chalk">{row.open}</td>
-                    <td className="py-3 px-3 tnum text-chalk">{row.due7}</td>
-                    <td className="py-3 px-3 tnum text-chalk">
-                      {row.reviewRedo}
-                    </td>
-                    <td className="py-3 px-3 tnum">
-                      {row.overdue > 0 ? (
-                        <span className="inline-flex items-center gap-1 text-alert font-medium">
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          {row.overdue}
-                        </span>
-                      ) : (
-                        <span className="text-mute">0</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 tnum text-volt-ink">{row.done}</td>
-                    <td className="py-3 px-3 tnum text-chalk">
-                      {row.standups}
-                    </td>
-                    <td className="py-3 pl-3 tnum text-right text-chalk">
-                      {row.onTime === null ? "—" : `${row.onTime}%`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {/* Founders-only Team Utilization Table (paginated, 5 per page) */}
+      {isFounder && (
+        <TeamUtilizationTable
+          memberStats={memberStats}
+          standupStartDate={STANDUP_START_DATE}
+        />
       )}
 
       {/* Bottom 2-Column Section: Recent Tasks (left) & Next Meeting (right) */}
@@ -545,6 +539,7 @@ export default async function DashboardPage() {
                     {new Date(nextMeeting.scheduled_at).toLocaleString("en-IN", {
                       dateStyle: "medium",
                       timeStyle: "short",
+                      timeZone: "Asia/Kolkata",
                     })}
                   </p>
                 </div>
