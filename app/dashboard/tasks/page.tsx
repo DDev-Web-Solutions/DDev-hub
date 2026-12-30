@@ -19,21 +19,44 @@ export default async function TasksPage() {
 
   if (!currentMember) redirect("/login");
 
-  const [{ data: tasks }, { data: members }] = await Promise.all([
-    supabase
-      .from("tasks")
-      .select(
-        "id, title, description, project, status, priority, due_date, created_at, doc_url, assignee_id, created_by, review_comment, assignee:team_members!tasks_assignee_id_fkey(full_name), creator:team_members!tasks_created_by_fkey(full_name, role)"
-      )
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("team_members")
-      .select(
-        "id, full_name, role, team, availability_status, leave_return_date"
-      )
-      .eq("is_active", true)
-      .order("full_name", { ascending: true }),
-  ]);
+  const [{ data: tasks }, { data: members }, { data: notesData, error: notesError }] =
+    await Promise.all([
+      supabase
+        .from("tasks")
+        .select(
+          "id, title, description, project, status, priority, due_date, created_at, doc_url, assignee_id, created_by, review_comment, assignee:team_members!tasks_assignee_id_fkey(full_name), creator:team_members!tasks_created_by_fkey(full_name, role)"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("team_members")
+        .select(
+          "id, full_name, role, team, availability_status, leave_return_date"
+        )
+        .eq("is_active", true)
+        .order("full_name", { ascending: true }),
+      supabase
+        .from("task_notes")
+        .select(
+          "id, task_id, note_type, body, created_at, author:team_members!author_id(full_name)"
+        )
+        .order("created_at", { ascending: false }),
+    ]);
+
+  if (notesError) {
+    console.error("[TasksPage notesError]", notesError.message);
+  }
+
+  const notesByTask = new Map<string, any[]>();
+  for (const note of notesData ?? []) {
+    const list = notesByTask.get(note.task_id) ?? [];
+    list.push(note);
+    notesByTask.set(note.task_id, list);
+  }
+
+  const tasksWithNotes = (tasks ?? []).map((t) => ({
+    ...t,
+    notes: notesByTask.get(t.id) ?? [],
+  }));
 
   return (
     <div className="w-full space-y-6">
@@ -43,7 +66,7 @@ export default async function TasksPage() {
       </div> */}
 
       <TasksClient
-        tasks={(tasks ?? []) as any}
+        tasks={tasksWithNotes as any}
         members={members ?? []}
         currentMember={currentMember}
       />

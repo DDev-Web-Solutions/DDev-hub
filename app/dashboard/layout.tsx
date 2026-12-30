@@ -9,7 +9,7 @@ import SidebarUserCard from "@/components/SidebarUserCard";
 import PasswordExpiryBanner from "@/components/PasswordExpiryBanner";
 
 const PASSWORD_MAX_AGE_DAYS = 45;
-const PASSWORD_WARNING_DAYS = 44;
+const PASSWORD_WARNING_DAYS = 7;
 
 export default async function DashboardLayout({
   children,

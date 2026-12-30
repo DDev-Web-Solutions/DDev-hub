@@ -193,6 +193,19 @@ export async function advanceTaskStatus(
 
   if (error) return { error: error.message };
 
+  // Log submission note in task_notes history
+  if (nextStatus === "review" && updatePayload.review_comment) {
+    const { error: noteError } = await admin.from("task_notes").insert({
+      task_id: taskId,
+      author_id: member.id,
+      note_type: "submission",
+      body: updatePayload.review_comment,
+    });
+    if (noteError) {
+      console.error("[advanceTaskStatus task_notes insert]", noteError.message);
+    }
+  }
+
   // Auto-sync availability: Available -> Working when moving to In Progress
   if (nextStatus === "in_progress" && task.assignee_id) {
     await admin
@@ -245,11 +258,17 @@ export async function reviewTask(
     };
   }
 
+  const trimmedNote = note?.trim() ?? "";
+  if (decision === "decline" && !trimmedNote) {
+    return { error: "Please provide a reason before declining this task." };
+  }
+
   const nextStatus = decision === "accept" ? "done" : "redo";
   const updatePayload: {
     status: string;
     completed_at?: string | null;
     redo_count?: number;
+    review_comment?: string | null;
   } = {
     status: nextStatus,
   };
@@ -258,6 +277,7 @@ export async function reviewTask(
     updatePayload.completed_at = new Date().toISOString();
   } else {
     updatePayload.redo_count = (task.redo_count ?? 0) + 1;
+    updatePayload.review_comment = trimmedNote;
   }
 
   const { error } = await admin
@@ -266,6 +286,19 @@ export async function reviewTask(
     .eq("id", taskId);
 
   if (error) return { error: error.message };
+
+  // Log decline note in task_notes history
+  if (decision === "decline" && trimmedNote) {
+    const { error: noteError } = await admin.from("task_notes").insert({
+      task_id: taskId,
+      author_id: member.id,
+      note_type: "decline",
+      body: trimmedNote,
+    });
+    if (noteError) {
+      console.error("[reviewTask task_notes insert]", noteError.message);
+    }
+  }
 
   // Auto-sync availability: Working -> Available when review is accepted and no redo
   if (decision === "accept" && task.assignee_id) {
@@ -285,7 +318,7 @@ export async function reviewTask(
     }
   }
 
-  // Notify assignee of accept/decline (+ optional decline note)
+  // Notify assignee of accept/decline (+ decline note)
   if (task.assignee_id) {
     const { data: assignee } = await admin
       .from("team_members")
@@ -298,7 +331,7 @@ export async function reviewTask(
         title: task.title,
         decision,
         reviewerName: member.full_name,
-        note,
+        note: trimmedNote || undefined,
       });
       await sendEmail({ to: assignee.email, subject, html });
     }
