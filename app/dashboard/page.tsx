@@ -278,6 +278,22 @@ export default async function DashboardPage() {
   const myOnTimeRate = calcOnTimeRate(myTasks);
   const myFirstPassRate = calcFirstPassRate(myTasks);
 
+  const myPrevWeekTasks = myTasks.filter(
+    (t) => !t.completed_at || t.completed_at < sevenDaysAgoIso
+  );
+  const myPrevOnTimeRate = calcOnTimeRate(myPrevWeekTasks);
+  const myPrevFirstPassRate = calcFirstPassRate(myPrevWeekTasks);
+
+  const prevStartStr = sevenDaysAgoIso.slice(0, 10);
+  const myPrevDue7 = myTasks.filter(
+    (t) =>
+      t.due_date &&
+      t.due_date >= fourteenDaysAgoIso.slice(0, 10) &&
+      t.due_date < prevStartStr &&
+      (t.status !== "done" ||
+        (t.completed_at && t.completed_at >= sevenDaysAgoIso))
+  ).length;
+
   const displayedTasks = (isFounder ? allTasks : myTasks).slice(0, 5);
 
   const prevWeekTasks = allTasks.filter(
@@ -416,6 +432,13 @@ export default async function DashboardPage() {
             description="All tasks currently assigned to you that are not yet marked as Done."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={makeTrend(
+              myOpen.length,
+              myOpen.length,
+              "",
+              false,
+              "last week"
+            )}
           />
           <KpiCard
             label="Due This Week"
@@ -425,6 +448,13 @@ export default async function DashboardPage() {
             description="Open tasks assigned to you with a due date within the next 7 days."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={makeTrend(
+              myDue7.length,
+              myPrevDue7,
+              "",
+              false,
+              "previous 7 days"
+            )}
           />
           <KpiCard
             label="On-Time Rate"
@@ -433,6 +463,17 @@ export default async function DashboardPage() {
             description="Percentage of your completed tasks with due dates that were finished on or before their due date."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={
+              myOnTimeRate !== null
+                ? makeTrend(
+                    myOnTimeRate,
+                    myPrevOnTimeRate ?? 0,
+                    "%",
+                    true,
+                    "previous 7 days"
+                  )
+                : undefined
+            }
           />
           <KpiCard
             label="First-Pass Quality"
@@ -442,6 +483,17 @@ export default async function DashboardPage() {
             description="Percentage of your completed tasks that reached Done with zero Redo revisions (redo_count = 0)."
             whereLabel="Tasks"
             whereHref="/dashboard/tasks"
+            trend={
+              myFirstPassRate !== null
+                ? makeTrend(
+                    myFirstPassRate,
+                    myPrevFirstPassRate ?? 0,
+                    "%",
+                    true,
+                    "previous 7 days"
+                  )
+                : undefined
+            }
           />
         </div>
       )}
