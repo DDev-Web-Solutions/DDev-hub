@@ -8,6 +8,10 @@ import {
   sendEmail,
 } from "@/lib/email";
 
+function normalizeRole(role?: string | null) {
+  return role?.trim().toLowerCase() ?? "";
+}
+
 async function getCaller() {
   const supabase = await createClient();
   const {
@@ -27,7 +31,10 @@ async function getCaller() {
 
 export async function createAnnouncement(formData: FormData) {
   const { supabase, member } = await getCaller();
-  if (!member || !["owner", "co_founder", "lead"].includes(member.role)) {
+  if (
+    !member ||
+    !["owner", "co_founder", "lead"].includes(normalizeRole(member.role))
+  ) {
     return { error: "Only owners, co-founders, and leads can post updates." };
   }
 
@@ -38,7 +45,11 @@ export async function createAnnouncement(formData: FormData) {
     .getAll("tags")
     .map((t) => String(t).trim())
     .filter(Boolean);
-  const targetTags = selectedTags.length ? selectedTags : ["all"];
+
+  const hasAll =
+    !selectedTags.length ||
+    selectedTags.some((t) => t.toLowerCase() === "all");
+  const targetTags = hasAll ? ["all"] : selectedTags;
 
   if (!title || !body) return { error: "Title and message are required." };
 
@@ -54,13 +65,15 @@ export async function createAnnouncement(formData: FormData) {
 
   // Notify only members matching the selected tags (or all)
   const recipients = await getMemberEmailsByTags(targetTags);
-  const { subject, html } = announcementEmail({
-    title,
-    body,
-    announcedBy: member.full_name,
-    tags: targetTags,
-  });
-  await sendEmail({ to: recipients, subject, html });
+  if (recipients.length > 0) {
+    const { subject, html } = announcementEmail({
+      title,
+      body,
+      announcedBy: member.full_name,
+      tags: targetTags,
+    });
+    await sendEmail({ to: recipients, subject, html });
+  }
 
   revalidatePath("/dashboard/announcements");
   revalidatePath("/dashboard");
@@ -69,7 +82,10 @@ export async function createAnnouncement(formData: FormData) {
 
 export async function deleteAnnouncement(id: string) {
   const { supabase, member } = await getCaller();
-  if (!member || !["owner", "co_founder", "lead"].includes(member.role)) {
+  if (
+    !member ||
+    !["owner", "co_founder", "lead"].includes(normalizeRole(member.role))
+  ) {
     return { error: "Not authorized." };
   }
 
@@ -77,5 +93,6 @@ export async function deleteAnnouncement(id: string) {
   if (error) return { error: error.message };
 
   revalidatePath("/dashboard/announcements");
+  revalidatePath("/dashboard");
   return { success: true };
 }

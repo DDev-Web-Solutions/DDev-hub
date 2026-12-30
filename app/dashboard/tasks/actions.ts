@@ -9,7 +9,7 @@ import {
   taskReviewedEmail,
 } from "@/lib/email";
 
-const MAX_DESCRIPTION_WORDS = 200;
+const MAX_DESCRIPTION_WORDS = 50;
 
 const ROLE_RANK: Record<string, number> = {
   intern: 1,
@@ -19,16 +19,21 @@ const ROLE_RANK: Record<string, number> = {
   owner: 5,
 };
 
+function normalizeRole(role?: string | null) {
+  return role?.trim().toLowerCase() ?? "";
+}
+
 function canReviewTask(
   currentMember: { id: string; role: string },
   creator: { id: string; role: string } | null
 ) {
+  const myRole = normalizeRole(currentMember.role);
   if (!creator) {
-    return currentMember.role === "owner" || currentMember.role === "co_founder";
+    return myRole === "owner" || myRole === "co_founder";
   }
   if (currentMember.id === creator.id) return true;
-  const myRank = ROLE_RANK[currentMember.role] ?? 0;
-  const creatorRank = ROLE_RANK[creator.role] ?? 0;
+  const myRank = ROLE_RANK[myRole] ?? 0;
+  const creatorRank = ROLE_RANK[normalizeRole(creator.role)] ?? 0;
   return myRank > creatorRank;
 }
 
@@ -53,7 +58,7 @@ export async function createTask(formData: FormData) {
   const member = await getCurrentMember();
   if (!member) return { error: "Unauthorized" };
 
-  if (!["owner", "co_founder", "lead"].includes(member.role)) {
+  if (!["owner", "co_founder", "lead"].includes(normalizeRole(member.role))) {
     return { error: "You do not have permission to create tasks." };
   }
 
@@ -120,7 +125,7 @@ export async function deleteTask(taskId: string) {
   const member = await getCurrentMember();
   if (!member) return { error: "Unauthorized" };
 
-  if (!["owner", "co_founder"].includes(member.role)) {
+  if (!["owner", "co_founder"].includes(normalizeRole(member.role))) {
     return { error: "Only owners and co-founders can delete tasks." };
   }
 

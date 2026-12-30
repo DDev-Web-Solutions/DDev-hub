@@ -14,8 +14,7 @@ import {
   BookOpenCheck,
   FolderOpen,
   Users,
-  UserCircle,
-  Map,
+  Map as MapIcon,
   Calendar,
   Link2,
 } from "lucide-react";
@@ -39,7 +38,7 @@ export default async function DashboardLayout({
   const { data: member } = await supabase
     .from("team_members")
     .select(
-      "id, full_name, email, role, department, must_change_password, password_changed_at, is_new_joiner, onboarding_completed, avatar_url"
+      "id, full_name, email, role, team, department, must_change_password, password_changed_at, is_new_joiner, onboarding_completed, avatar_url"
     )
     .eq("email", user.email)
     .eq("is_active", true)
@@ -76,15 +75,14 @@ export default async function DashboardLayout({
     redirect("/onboarding");
   }
 
-  const canManageTeam = member.role === "owner" || member.role === "co_founder";
-  const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(
-    member.email
-  )}`;
+  // Team & Audit is visible only to the Leadership department
+  const canManageTeam =
+    member.department?.trim().toLowerCase() === "leadership";
 
   const navItems = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/dashboard/announcements", label: "Announcements", icon: Megaphone },
-    { href: "/dashboard/roadmap", label: "Roadmap", icon: Map },
+    { href: "/dashboard/roadmap", label: "Roadmap", icon: MapIcon },
     { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare },
     { href: "/dashboard/standups", label: "Standups", icon: MessageSquareText },
     { href: "/dashboard/meetings", label: "Meetings", icon: Calendar },
@@ -94,7 +92,7 @@ export default async function DashboardLayout({
     ...(canManageTeam
       ? [{ href: "/dashboard/members", label: "Team & Audit", icon: Users }]
       : []),
-    { href: "/dashboard/profile", label: "Profile", icon: UserCircle },
+    // { href: "/dashboard/profile", label: "Profile", icon: UserCircle },
     { href: "/dashboard/links", label: "Links & Support", icon: Link2 },
   ];
 
@@ -114,40 +112,34 @@ export default async function DashboardLayout({
             </Link>
           );
         })}
-
-        {/* <a
-          href={gmailComposeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-mute hover:text-chalk hover:bg-panel transition"
-        >
-          <Mail className="w-4 h-4 text-volt-ink shrink-0" />
-          Compose Mail
-        </a> */}
       </nav>
 
       <div className="space-y-2 pt-4">
-        <div className="panel p-3 flex items-center gap-3">
+        <Link
+          href="/dashboard/profile"
+          className="flex items-center gap-3 p-3 rounded-xl border border-line bg-raised/40 hover:border-volt/60 hover:bg-raised transition cursor-pointer"
+        >
           {member.avatar_url ? (
             <img
               src={member.avatar_url}
               alt={member.full_name}
-              className="w-9 h-9 rounded-full object-cover border border-line shrink-0"
+              className="w-10 h-10 rounded-full object-cover border border-line shrink-0"
             />
           ) : (
-            <div className="w-9 h-9 rounded-full bg-volt-wash text-volt-ink flex items-center justify-center text-xs font-semibold shrink-0">
+            <div className="w-10 h-10 rounded-full bg-volt-wash text-volt-ink flex items-center justify-center text-sm font-semibold shrink-0">
               {member.full_name.slice(0, 2).toUpperCase()}
             </div>
           )}
-          <div className="min-w-0">
+
+          <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-chalk truncate">
               {member.full_name}
             </p>
-            <p className="readout text-volt-ink">
-              {member.role.replace("_", " ")}
+            <p className="readout text-[10px] text-volt-ink truncate mt-0.5">
+              {member.team ? member.team.replaceAll("_", " ") : "Unassigned"}
             </p>
           </div>
-        </div>
+        </Link>
         <SignOutButton />
       </div>
     </>

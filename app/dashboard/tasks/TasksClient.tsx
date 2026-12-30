@@ -2,7 +2,7 @@
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, ExternalLink } from "lucide-react";
+import { Trash2, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import MemberAvailabilityTable from "@/components/MemberAvailabilityTable";
 import {
@@ -93,8 +93,9 @@ export default function TasksClient({
   const [commentTaskId, setCommentTaskId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState("");
 
-  const canCreate = ["owner", "co_founder", "lead"].includes(currentMember.role);
-  const canDelete = ["owner", "co_founder"].includes(currentMember.role);
+  const role = currentMember.role?.trim().toLowerCase() ?? "";
+  const canCreate = ["owner", "co_founder", "lead"].includes(role);
+  const canDelete = ["owner", "co_founder"].includes(role);
 
   const descWordCount = countWords(description);
   const isOverLimit = descWordCount > MAX_DESCRIPTION_WORDS;
@@ -113,12 +114,14 @@ export default function TasksClient({
     ).length,
   }));
 
-  const handleCreate = async (formData: FormData) => {
+  const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     if (isOverLimit) {
       toast.error(`Description cannot exceed ${MAX_DESCRIPTION_WORDS} words.`);
       return;
     }
 
+    const formData = new FormData(e.currentTarget);
     setLoading(true);
     const res = await createTask(formData);
     setLoading(false);
@@ -182,10 +185,17 @@ export default function TasksClient({
   return (
     <div className="space-y-6">
       {canCreate && (
-        <form ref={formRef} action={handleCreate} className="panel p-6 space-y-4">
+        <form
+          ref={formRef}
+          onSubmit={handleCreate}
+          className="panel p-6 space-y-4"
+        >
           <h2 className="text-lg font-medium text-chalk">New Task</h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <fieldset
+            disabled={loading}
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 disabled:opacity-60"
+          >
             <div className="space-y-1.5 lg:col-span-2">
               <label className="readout block">Title</label>
               <input
@@ -283,12 +293,19 @@ export default function TasksClient({
               <button
                 type="submit"
                 disabled={loading || isOverLimit}
-                className="w-full py-2 px-4 rounded-lg bg-volt text-ink font-medium text-sm hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                className="w-full inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-volt text-ink font-medium text-sm hover:opacity-90 transition cursor-pointer disabled:opacity-50"
               >
-                {loading ? "Adding..." : "Add Task"}
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Creating...
+                  </>
+                ) : (
+                  "Add Task"
+                )}
               </button>
             </div>
-          </div>
+          </fieldset>
         </form>
       )}
 
@@ -373,7 +390,7 @@ export default function TasksClient({
                     const isAssignee = task.assignee_id === currentMember.id;
                     const isCreator = task.created_by === currentMember.id;
                     const hasHigherRank =
-                      (ROLE_RANK[currentMember.role] ?? 0) >
+                      (ROLE_RANK[role] ?? 0) >
                       (ROLE_RANK[task.creator?.role ?? ""] ?? 0);
                     const canReview = isCreator || hasHigherRank;
                     const canActivateReviewButtons =

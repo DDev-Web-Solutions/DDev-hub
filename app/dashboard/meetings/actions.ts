@@ -8,6 +8,10 @@ import {
   sendEmail,
 } from "@/lib/email";
 
+function normalizeRole(role?: string | null) {
+  return role?.trim().toLowerCase() ?? "";
+}
+
 async function getCaller() {
   const supabase = await createClient();
   const {
@@ -28,8 +32,13 @@ async function getCaller() {
 
 export async function createMeeting(formData: FormData) {
   const { supabase, member } = await getCaller();
-  if (!member || !["owner", "co_founder", "lead"].includes(member.role)) {
-    return { error: "Only leads, co-founders, and owners can schedule meetings." };
+  if (
+    !member ||
+    !["owner", "co_founder", "lead"].includes(normalizeRole(member.role))
+  ) {
+    return {
+      error: "Only leads, co-founders, and owners can schedule meetings.",
+    };
   }
 
   const title = String(formData.get("title") ?? "").trim();
@@ -70,15 +79,17 @@ export async function createMeeting(formData: FormData) {
 
   // Notify only members matching the tagged departments/teams
   const recipients = await getMemberEmailsByTags(targetTags);
-  const { subject, html } = meetingScheduledEmail({
-    title,
-    scheduledAt: isoScheduled,
-    meetUrl,
-    notesUrl,
-    targetTags,
-    createdByName: member.full_name,
-  });
-  await sendEmail({ to: recipients, subject, html });
+  if (recipients.length > 0) {
+    const { subject, html } = meetingScheduledEmail({
+      title,
+      scheduledAt: isoScheduled,
+      meetUrl,
+      notesUrl,
+      targetTags,
+      createdByName: member.full_name,
+    });
+    await sendEmail({ to: recipients, subject, html });
+  }
 
   revalidatePath("/dashboard/meetings");
   revalidatePath("/dashboard");
@@ -87,7 +98,10 @@ export async function createMeeting(formData: FormData) {
 
 export async function deleteMeeting(id: string) {
   const { supabase, member } = await getCaller();
-  if (!member || !["owner", "co_founder", "lead"].includes(member.role)) {
+  if (
+    !member ||
+    !["owner", "co_founder", "lead"].includes(normalizeRole(member.role))
+  ) {
     return { error: "Not authorized to delete meetings." };
   }
 

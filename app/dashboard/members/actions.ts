@@ -7,10 +7,26 @@ import { logAudit } from "@/lib/audit";
 import { sendEmail, welcomeMemberEmail } from "@/lib/email";
 
 const DEFAULT_ONBOARDING_ITEMS = [
-  { title: "Sign NDA & Team Agreement", description: "Complete and return your signed onboarding agreement.", sort_order: 1 },
-  { title: "Accept GitHub Organization Invite", description: "Join DDev-Web-Solutions on GitHub.", sort_order: 2 },
-  { title: "Review Product PRD & Roadmap", description: "Read the current APTA documentation before your first task.", sort_order: 3 },
-  { title: "Set Up Local Dev Environment", description: "Clone the repo and verify your local build runs cleanly.", sort_order: 4 },
+  {
+    title: "Sign NDA & Team Agreement",
+    description: "Complete and return your signed onboarding agreement.",
+    sort_order: 1,
+  },
+  {
+    title: "Accept GitHub Organization Invite",
+    description: "Join DDev-Web-Solutions on GitHub.",
+    sort_order: 2,
+  },
+  {
+    title: "Review Product PRD & Roadmap",
+    description: "Read the current APTA documentation before your first task.",
+    sort_order: 3,
+  },
+  {
+    title: "Set Up Local Dev Environment",
+    description: "Clone the repo and verify your local build runs cleanly.",
+    sort_order: 4,
+  },
 ];
 
 async function verifyAdmin() {
@@ -22,12 +38,15 @@ async function verifyAdmin() {
 
   const { data: caller } = await supabase
     .from("team_members")
-    .select("id, role, email")
+    .select("id, role, department, email")
     .eq("email", user.email)
     .eq("is_active", true)
     .single();
 
-  if (!caller || !["owner", "co_founder"].includes(caller.role)) {
+  if (
+    !caller ||
+    caller.department?.trim().toLowerCase() !== "leadership"
+  ) {
     return { caller: null };
   }
   return { caller };
@@ -35,7 +54,9 @@ async function verifyAdmin() {
 
 export async function createTeamMember(formData: FormData) {
   const { caller } = await verifyAdmin();
-  if (!caller) return { error: "Only owners and co-founders can create accounts." };
+  if (!caller) {
+    return { error: "Only the Leadership department can create accounts." };
+  }
 
   const fullName = String(formData.get("full_name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -124,15 +145,24 @@ export async function updateMemberRole(memberId: string, newRole: string) {
 
   if (error) return { error: error.message };
 
-  await logAudit(caller.id, "role_changed", { member_id: memberId, new_role: newRole });
+  await logAudit(caller.id, "role_changed", {
+    member_id: memberId,
+    new_role: newRole,
+  });
   revalidatePath("/dashboard/members");
   return { success: true };
 }
 
-export async function toggleMemberActive(memberId: string, email: string, active: boolean) {
+export async function toggleMemberActive(
+  memberId: string,
+  email: string,
+  active: boolean
+) {
   const { caller } = await verifyAdmin();
   if (!caller) return { error: "Not authorized." };
-  if (caller.id === memberId) return { error: "You cannot deactivate yourself." };
+  if (caller.id === memberId) {
+    return { error: "You cannot deactivate yourself." };
+  }
 
   const admin = createAdminClient();
 

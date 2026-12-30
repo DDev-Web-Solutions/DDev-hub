@@ -152,7 +152,7 @@ export default function AvailabilityCard({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative inline-block">
       {/* Trigger Pill */}
       <button
         type="button"
@@ -181,110 +181,118 @@ export default function AvailabilityCard({
         />
       </button>
 
-      {/* Popup Card */}
+      {/* Popup Card (centered modal on mobile, left-anchored dropdown on sm+) */}
       {open && (
-        <div
-          role="dialog"
-          aria-label="Update Availability Status"
-          className="absolute right-0 top-full mt-2 w-80 max-w-[90vw] z-50 rounded-xl border border-line bg-ink shadow-2xl p-4 space-y-3"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-medium text-chalk">
-                Update Availability
-              </h3>
-              <p className="text-[11px] text-mute">
-                Let the team know your current status.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close popup"
-              className="p-1 rounded text-mute hover:text-chalk transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/60 sm:hidden"
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+          />
 
-          <div className="space-y-2">
-            {STATUS_OPTIONS.map((opt) => {
-              const isActive = selected === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setSelected(opt.value)}
-                  className={`w-full text-left p-2.5 rounded-lg border transition cursor-pointer flex items-start gap-2.5 ${
-                    isActive
-                      ? "bg-raised border-volt"
-                      : "bg-raised/40 border-line hover:border-line/80 hover:bg-raised/70"
-                  }`}
-                >
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${opt.dotClass}`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-chalk">
-                        {opt.label}
-                      </span>
-                      {isActive && (
-                        <Check className="w-3.5 h-3.5 text-volt shrink-0" />
-                      )}
+          <div
+            role="dialog"
+            aria-label="Update Availability Status"
+            className="fixed inset-x-4 top-1/2 -translate-y-1/2 z-50 sm:absolute sm:inset-auto sm:top-full sm:left-0 sm:right-auto sm:translate-y-0 sm:mt-2 w-auto sm:w-80 max-w-sm mx-auto sm:mx-0 max-h-[85vh] overflow-y-auto rounded-xl border border-line bg-ink shadow-2xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-medium text-chalk">
+                  Update Availability
+                </h3>
+                <p className="text-[11px] text-mute">
+                  Let the team know your current status.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close popup"
+                className="p-1 rounded text-mute hover:text-chalk transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {STATUS_OPTIONS.map((opt) => {
+                const isActive = selected === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setSelected(opt.value)}
+                    className={`w-full text-left p-2.5 rounded-lg border transition cursor-pointer flex items-start gap-2.5 ${
+                      isActive
+                        ? "bg-raised border-volt"
+                        : "bg-raised/40 border-line hover:border-line/80 hover:bg-raised/70"
+                    }`}
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${opt.dotClass}`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-chalk">
+                          {opt.label}
+                        </span>
+                        {isActive && (
+                          <Check className="w-3.5 h-3.5 text-volt shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-mute leading-snug mt-0.5">
+                        {opt.description}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-mute leading-snug mt-0.5">
-                      {opt.description}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Return Date field shown only when Leave is selected */}
-          {selected === "leave" && (
-            <div className="pt-2 border-t border-line space-y-1.5">
-              <label className="readout flex items-center gap-1.5">
-                <CalendarDays className="w-3.5 h-3.5 text-volt" />
-                Return Date
-              </label>
-              <input
-                type="date"
-                value={returnDate}
-                onChange={(e) => setReturnDate(e.target.value)}
-                required
-                className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
-              />
+                  </button>
+                );
+              })}
             </div>
-          )}
 
-          <div className="pt-1 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              disabled={saving}
-              className="px-3 py-1.5 rounded-lg border border-line text-xs font-medium text-mute hover:text-chalk transition cursor-pointer disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving || (selected === "leave" && !returnDate)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-volt text-ink text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                "Save Status"
-              )}
-            </button>
+            {/* Return Date field shown only when Leave is selected */}
+            {selected === "leave" && (
+              <div className="pt-2 border-t border-line space-y-1.5">
+                <label className="readout flex items-center gap-1.5">
+                  <CalendarDays className="w-3.5 h-3.5 text-volt" />
+                  Return Date
+                </label>
+                <input
+                  type="date"
+                  value={returnDate}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  required
+                  className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
+                />
+              </div>
+            )}
+
+            <div className="pt-1 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                disabled={saving}
+                className="px-3 py-1.5 rounded-lg border border-line text-xs font-medium text-mute hover:text-chalk transition cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving || (selected === "leave" && !returnDate)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-volt text-ink text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Status"
+                )}
+              </button>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

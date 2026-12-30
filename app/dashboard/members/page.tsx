@@ -3,6 +3,22 @@ import { createClient } from "@/lib/supabase/server";
 import AddMemberForm from "./AddMemberForm";
 import MemberRowActions from "./MemberRowActions";
 
+function getStatusBadge(status: string | null, isActive: boolean) {
+  if (!isActive) {
+    return { label: "Deactivated", className: "bg-alert/15 text-alert" };
+  }
+  switch (status) {
+    case "working":
+      return { label: "Working", className: "bg-sky-500/15 text-sky-300" };
+    case "busy_pa":
+      return { label: "Busy (P/A)", className: "bg-amber-500/15 text-amber-300" };
+    case "leave":
+      return { label: "Leave", className: "bg-alert/15 text-alert" };
+    default:
+      return { label: "Available", className: "bg-volt-wash text-volt-ink" };
+  }
+}
+
 export default async function MembersPage() {
   const supabase = await createClient();
   const {
@@ -13,12 +29,15 @@ export default async function MembersPage() {
 
   const { data: currentMember } = await supabase
     .from("team_members")
-    .select("id, role")
+    .select("id, role, department")
     .eq("email", user.email)
     .eq("is_active", true)
     .single();
 
-  if (!currentMember || !["owner", "co_founder"].includes(currentMember.role)) {
+  if (
+    !currentMember ||
+    currentMember.department?.trim().toLowerCase() !== "leadership"
+  ) {
     redirect("/dashboard");
   }
 
@@ -66,62 +85,55 @@ export default async function MembersPage() {
                   </td>
                 </tr>
               ) : (
-                members.map((m) => (
-                  <tr key={m.id} className="hover:bg-raised/40 transition">
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <p className="text-sm font-medium text-chalk">
-                        {m.full_name}
-                      </p>
-                    </td>
-                    <td className="py-4 px-4 text-sm text-mute whitespace-nowrap">
-                      {m.department}
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <span className="readout px-2 py-0.5 rounded bg-raised text-chalk/90">
-                        {m.team || "—"}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4 text-xs text-mute font-mono whitespace-nowrap">
-                      {m.email}
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="flex flex-col items-start gap-1">
-                        <span
-                          className={`readout px-2 py-0.5 rounded ${
-                            !m.is_active
-                              ? "bg-alert/15 text-alert"
-                              : m.availability_status === "on_leave"
-                              ? "bg-amber-400/10 text-amber-300"
-                              : m.availability_status === "busy"
-                              ? "bg-raised text-mute"
-                              : "bg-volt-wash text-volt-ink"
-                          }`}
-                        >
-                          {!m.is_active
-                            ? "deactivated"
-                            : (m.availability_status || "available").replace(
-                                "_",
-                                " "
-                              )}
+                members.map((m) => {
+                  const badge = getStatusBadge(
+                    m.availability_status,
+                    m.is_active
+                  );
+                  return (
+                    <tr key={m.id} className="hover:bg-raised/40 transition">
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <p className="text-sm font-medium text-chalk">
+                          {m.full_name}
+                        </p>
+                      </td>
+                      <td className="py-4 px-4 text-sm text-mute whitespace-nowrap">
+                        {m.department}
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <span className="readout px-2 py-0.5 rounded bg-raised text-chalk/90">
+                          {m.team || "—"}
                         </span>
-                        {m.must_change_password && (
-                          <span className="text-[11px] text-alert">
-                            Password reset pending
+                      </td>
+                      <td className="py-4 px-4 text-xs text-mute font-mono whitespace-nowrap">
+                        {m.email}
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`readout px-2 py-0.5 rounded ${badge.className}`}
+                          >
+                            {badge.label}
                           </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <MemberRowActions
-                        memberId={m.id}
-                        email={m.email}
-                        role={m.role}
-                        isActive={m.is_active}
-                        isSelf={m.id === currentMember.id}
-                      />
-                    </td>
-                  </tr>
-                ))
+                          {m.must_change_password && (
+                            <span className="text-[11px] text-alert">
+                              Password reset pending
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <MemberRowActions
+                          memberId={m.id}
+                          email={m.email}
+                          role={m.role}
+                          isActive={m.is_active}
+                          isSelf={m.id === currentMember.id}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -156,6 +168,7 @@ export default async function MembersPage() {
                   {new Date(log.created_at).toLocaleString("en-IN", {
                     dateStyle: "medium",
                     timeStyle: "short",
+                    timeZone: "Asia/Kolkata",
                   })}
                 </span>
               </div>
