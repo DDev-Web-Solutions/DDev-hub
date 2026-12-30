@@ -6,8 +6,10 @@ import RealtimeListener from "@/components/RealtimeListener";
 import DashboardShell from "@/components/DashboardShell";
 import SidebarNav from "@/components/SidebarNav";
 import SidebarUserCard from "@/components/SidebarUserCard";
+import PasswordExpiryBanner from "@/components/PasswordExpiryBanner";
 
 const PASSWORD_MAX_AGE_DAYS = 45;
+const PASSWORD_WARNING_DAYS = 44;
 
 export default async function DashboardLayout({
   children,
@@ -63,6 +65,12 @@ export default async function DashboardLayout({
     redirect("/onboarding");
   }
 
+  const daysLeft = Math.max(
+    1,
+    Math.ceil(PASSWORD_MAX_AGE_DAYS - daysSinceChange)
+  );
+  const showPasswordWarning = daysLeft <= PASSWORD_WARNING_DAYS;
+
   const canManageTeam =
     member.department?.trim().toLowerCase() === "leadership";
 
@@ -88,6 +96,13 @@ export default async function DashboardLayout({
         topNav={<TopNav userName={member.full_name} />}
         sidebar={sidebarContent}
       >
+        {showPasswordWarning && (
+          <PasswordExpiryBanner
+            daysLeft={daysLeft}
+            maxAgeDays={PASSWORD_MAX_AGE_DAYS}
+            changePasswordHref="/dashboard/profile"
+          />
+        )}
         {children}
       </DashboardShell>
     </>
