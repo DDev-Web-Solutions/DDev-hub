@@ -280,3 +280,42 @@ export function announcementEmail({
     ),
   };
 }
+
+export function taskDeadlineEmail({
+  title,
+  project,
+  dueDate,
+  type,
+}: {
+  title: string;
+  project: string;
+  dueDate: string;
+  type: "due_soon" | "overdue";
+}) {
+  const isOverdue = type === "overdue";
+  const subject = isOverdue
+    ? `[Overdue] ${title} (${project})`
+    : `[Due Soon] ${title} (${project})`;
+
+  const heading = isOverdue
+    ? "Task Overdue"
+    : "Task Deadline Approaching";
+
+  const message = isOverdue
+    ? `Your task <strong>${title}</strong> for <strong>${project}</strong> is past its deadline (${dueDate}). Please update its status or submit it for review.`
+    : `Your task <strong>${title}</strong> for <strong>${project}</strong> is due soon (<strong>${dueDate}</strong>).`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #111;">
+      <h2 style="margin-bottom: 8px; color: ${isOverdue ? "#dc2626" : "#b45309"};">
+        ${heading}
+      </h2>
+      <p style="margin: 0 0 16px;">${message}</p>
+      <p style="margin: 0; font-size: 13px; color: #555;">
+        Open DDev Hub to view details, add notes, or update progress.
+      </p>
+    </div>
+  `;
+
+  return { subject, html };
+}
