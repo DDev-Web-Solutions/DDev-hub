@@ -13,6 +13,7 @@ const WATCHED_TABLES = [
   "meetings",
   "onboarding_items",
   "resources",
+  "task_notes",
   "tasks",
   "team_members",
 ];
@@ -23,6 +24,8 @@ export default function RealtimeListener() {
 
   useEffect(() => {
     const supabase = createClient();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
 
     const triggerRefresh = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -31,25 +34,40 @@ export default function RealtimeListener() {
       }, 250);
     };
 
-    const channel = supabase.channel("ddev-hub-realtime");
+    const start = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
-    for (const table of WATCHED_TABLES) {
-      channel.on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table,
-        },
-        triggerRefresh
-      );
-    }
+      if (session?.access_token) {
+        supabase.realtime.setAuth(session.access_token);
+      }
 
-    channel.subscribe();
+      if (cancelled) return;
+
+      channel = supabase.channel("ddev-hub-realtime");
+
+      for (const table of WATCHED_TABLES) {
+        channel.on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table,
+          },
+          triggerRefresh
+        );
+      }
+
+      channel.subscribe();
+    };
+
+    start();
 
     return () => {
+      cancelled = true;
       if (timerRef.current) clearTimeout(timerRef.current);
-      supabase.removeChannel(channel);
+      if (channel) supabase.removeChannel(channel);
     };
   }, [router]);
 
