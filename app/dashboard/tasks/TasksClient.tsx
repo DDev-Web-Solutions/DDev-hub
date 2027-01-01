@@ -70,6 +70,7 @@ type Task = {
   is_coding_task?: boolean;
   module_name?: string | null;
   task_code?: string | null;
+  github_repo?: string | null;
   github_branch?: string | null;
   github_pr_url?: string | null;
   github_pr_status?: "none" | "open" | "merged" | "closed" | null;
@@ -361,17 +362,36 @@ export default function TasksClient({
             </div>
 
             {isCodingTask && (
-              <div className="space-y-1.5 lg:col-span-3">
-                <label className="readout block">
-                  Module Name (used for GitHub branch: moduleName/taskID/firstName)
-                </label>
-                <input
-                  name="module_name"
-                  required={isCodingTask}
-                  placeholder="e.g., auth, apta-portal, hub-tasks, ui"
-                  className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk font-mono focus:outline-none focus:border-volt"
-                />
-              </div>
+              <>
+                <div className="space-y-1.5 lg:col-span-2">
+                  <label className="readout block">
+                    Module Name (branch: moduleName/taskID/firstName)
+                  </label>
+                  <input
+                    name="module_name"
+                    required={isCodingTask}
+                    placeholder="e.g., auth, apta-portal, hub-tasks, ui"
+                    className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk font-mono focus:outline-none focus:border-volt"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="readout block">GitHub Repository</label>
+                  <select
+                    name="github_repo"
+                    required={isCodingTask}
+                    defaultValue="DDev-Web-Solutions/APTA-by-DDev"
+                    className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk font-mono focus:outline-none focus:border-volt"
+                  >
+                    <option value="DDev-Web-Solutions/APTA-by-DDev">
+                      DDev-Web-Solutions/APTA-by-DDev
+                    </option>
+                    <option value="DDev-Web-Solutions/DDev-hub">
+                      DDev-Web-Solutions/DDev-hub
+                    </option>
+                  </select>
+                </div>
+              </>
             )}
 
             <div className="space-y-1.5 lg:col-span-3">

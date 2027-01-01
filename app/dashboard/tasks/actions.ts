@@ -77,6 +77,7 @@ export async function createTask(formData: FormData) {
   const docUrlRaw = String(formData.get("doc_url") ?? "").trim();
   const isCodingTask = String(formData.get("is_coding_task") ?? "") === "true";
   const moduleNameRaw = String(formData.get("module_name") ?? "").trim();
+  const githubRepoRaw = String(formData.get("github_repo") ?? "").trim();
 
   if (!title) {
     return { error: "Task title is required." };
@@ -84,6 +85,10 @@ export async function createTask(formData: FormData) {
 
   if (isCodingTask && !moduleNameRaw) {
     return { error: "Module name is required for coding tasks." };
+  }
+
+  if (isCodingTask && !githubRepoRaw) {
+    return { error: "Please select a GitHub repository for this coding task." };
   }
 
   const wordCount = description ? description.split(/\s+/).length : 0;
@@ -112,6 +117,7 @@ export async function createTask(formData: FormData) {
     created_by: member.id,
     is_coding_task: isCodingTask,
     module_name: isCodingTask ? slugify(moduleNameRaw) : null,
+    github_repo: isCodingTask ? githubRepoRaw : null,
     task_code: taskCode,
     github_pr_status: "none",
   });
@@ -174,7 +180,7 @@ export async function advanceTaskStatus(
   const { data: task, error: fetchError } = await admin
     .from("tasks")
     .select(
-      "id, status, project, assignee_id, is_coding_task, module_name, task_code, github_branch"
+      "id, status, project, assignee_id, is_coding_task, module_name, task_code, github_repo, github_branch"
     )
     .eq("id", taskId)
     .single();
@@ -228,16 +234,17 @@ export async function advanceTaskStatus(
       fallbackCode,
       firstName
     );
+    const targetRepo = task.github_repo || task.project;
 
-    const ghRes = await createGitHubBranch(task.project, branchName);
+    const ghRes = await createGitHubBranch(targetRepo, branchName);
     updatePayload.github_branch = branchName;
 
     if (ghRes.ok) {
-      branchNoteBody = `GitHub branch ready: ${branchName}${
+      branchNoteBody = `GitHub branch ready in ${targetRepo}: ${branchName}${
         ghRes.alreadyExists ? " (already existed on GitHub)" : " (auto-created)"
       }`;
     } else {
-      branchNoteBody = `Auto branch creation failed (${ghRes.reason}). Please check if "${branchName}" already exists on GitHub; if not, create it manually using this exact name.`;
+      branchNoteBody = `Auto branch creation failed in ${targetRepo} (${ghRes.reason}). Please check if "${branchName}" already exists on GitHub; if not, create it manually using this exact name.`;
     }
   }
 

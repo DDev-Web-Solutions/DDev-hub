@@ -1,3 +1,8 @@
+export const AVAILABLE_REPOS = [
+  { value: "DDev-Web-Solutions/APTA-by-DDev", label: "APTA-by-DDev" },
+  { value: "DDev-Web-Solutions/DDev-hub", label: "DDev-hub" },
+] as const;
+
 const REPO_MAP: Record<
   string,
   { owner: string; repo: string; baseBranch?: string }
@@ -34,14 +39,27 @@ export function getRepoForProject(project: string) {
   return REPO_MAP[project] ?? null;
 }
 
-export async function createGitHubBranch(project: string, branchName: string) {
-  const target = getRepoForProject(project);
+export function parseRepo(repoOrProject: string | null | undefined) {
+  if (!repoOrProject) return null;
+  const trimmed = repoOrProject.trim();
+  if (trimmed.includes("/")) {
+    const [owner, repo] = trimmed.split("/");
+    if (owner && repo) return { owner, repo, baseBranch: "main" };
+  }
+  return REPO_MAP[trimmed] ?? null;
+}
+
+export async function createGitHubBranch(
+  repoOrProject: string,
+  branchName: string
+) {
+  const target = parseRepo(repoOrProject);
   const token = process.env.GITHUB_TOKEN;
 
   if (!target || !token) {
     return {
       ok: false as const,
-      reason: "GitHub token or repo mapping is not configured for this project.",
+      reason: "GitHub token or repo mapping is not configured for this task.",
     };
   }
 
@@ -103,8 +121,11 @@ export async function createGitHubBranch(project: string, branchName: string) {
   }
 }
 
-export async function checkBranchPrMerged(project: string, branchName: string) {
-  const target = getRepoForProject(project);
+export async function checkBranchPrMerged(
+  repoOrProject: string,
+  branchName: string
+) {
+  const target = parseRepo(repoOrProject);
   const token = process.env.GITHUB_TOKEN;
   if (!target || !token) {
     return { status: "unknown" as const, prUrl: null as string | null };
