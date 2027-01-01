@@ -3,6 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
+const ALLOWED_CATEGORIES = [
+  "Product",
+  "Engineering",
+  "Security",
+  "Design",
+  "Operations",
+];
+
 async function getCaller() {
   const supabase = await createClient();
   const {
@@ -29,11 +37,14 @@ export async function createDecision(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const decision = String(formData.get("decision") ?? "").trim();
   const reasoning = String(formData.get("reasoning") ?? "").trim();
-  const category = String(formData.get("category") ?? "Product").trim();
+  const category = String(formData.get("category") ?? "").trim();
 
-  if (!title || !decision || !reasoning) {
-    return { error: "Title, decision, and reasoning are required." };
+  if (!title) return { error: "Title is required." };
+  if (!category || !ALLOWED_CATEGORIES.includes(category)) {
+    return { error: "Please select a valid category." };
   }
+  if (!decision) return { error: "Decision summary is required." };
+  if (!reasoning) return { error: "Reasoning is required." };
 
   const { error } = await supabase.from("decisions").insert({
     title,

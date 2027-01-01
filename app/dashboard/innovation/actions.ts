@@ -35,8 +35,11 @@ export async function createInnovation(formData: FormData) {
         .filter(Boolean)
     : [];
 
-  if (!title || !problem || !idea) {
-    return { error: "Title, problem, and idea are all required." };
+  if (!title) return { error: "Title is required." };
+  if (!problem) return { error: "Problem statement is required." };
+  if (!idea) return { error: "Idea description is required." };
+  if (tags.length === 0) {
+    return { error: "Please add at least one tag." };
   }
 
   const { error } = await supabase.from("innovations").insert({

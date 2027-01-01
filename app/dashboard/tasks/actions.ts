@@ -70,9 +70,9 @@ export async function createTask(formData: FormData) {
 
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
-  const project = String(formData.get("project") ?? "APTA").trim() || "APTA";
+  const project = String(formData.get("project") ?? "").trim();
   const assigneeIdRaw = String(formData.get("assignee_id") ?? "").trim();
-  const priority = String(formData.get("priority") ?? "medium").trim();
+  const priority = String(formData.get("priority") ?? "").trim();
   const dueDateRaw = String(formData.get("due_date") ?? "").trim();
   const docUrlRaw = String(formData.get("doc_url") ?? "").trim();
   const isCodingTask = String(formData.get("is_coding_task") ?? "") === "true";
@@ -83,6 +83,10 @@ export async function createTask(formData: FormData) {
     return { error: "Task title is required." };
   }
 
+  if (!project) {
+    return { error: "Project name is required." };
+  }
+
   if (isCodingTask && !moduleNameRaw) {
     return { error: "Module name is required for coding tasks." };
   }
@@ -91,11 +95,27 @@ export async function createTask(formData: FormData) {
     return { error: "Please select a GitHub repository for this coding task." };
   }
 
+  if (!description) {
+    return { error: "Task description is required." };
+  }
+
   const wordCount = description ? description.split(/\s+/).length : 0;
   if (wordCount > MAX_DESCRIPTION_WORDS) {
     return {
       error: `Description cannot exceed ${MAX_DESCRIPTION_WORDS} words (currently ${wordCount}).`,
     };
+  }
+
+  if (!assigneeIdRaw) {
+    return { error: "Please select an assignee." };
+  }
+
+  if (!priority) {
+    return { error: "Please select a priority." };
+  }
+
+  if (!dueDateRaw) {
+    return { error: "Due date is required." };
   }
 
   const admin = createAdminClient();
@@ -116,12 +136,12 @@ export async function createTask(formData: FormData) {
 
   const { error } = await admin.from("tasks").insert({
     title,
-    description: description || null,
+    description,
     project,
     status: "todo",
     priority,
-    assignee_id: assigneeIdRaw || null,
-    due_date: dueDateRaw || null,
+    assignee_id: assigneeIdRaw,
+    due_date: dueDateRaw,
     doc_url: docUrlRaw || null,
     created_by: member.id,
     is_coding_task: isCodingTask,
@@ -134,23 +154,21 @@ export async function createTask(formData: FormData) {
   if (error) return { error: error.message };
 
   // Notify assigned user
-  if (assigneeIdRaw) {
-    const { data: assignee } = await admin
-      .from("team_members")
-      .select("email")
-      .eq("id", assigneeIdRaw)
-      .single();
+  const { data: assignee } = await admin
+    .from("team_members")
+    .select("email")
+    .eq("id", assigneeIdRaw)
+    .single();
 
-    if (assignee?.email) {
-      const { subject, html } = taskAssignedEmail({
-        title,
-        project,
-        assignedBy: member.full_name,
-        dueDate: dueDateRaw || null,
-        priority,
-      });
-      await sendEmail({ to: assignee.email, subject, html });
-    }
+  if (assignee?.email) {
+    const { subject, html } = taskAssignedEmail({
+      title,
+      project,
+      assignedBy: member.full_name,
+      dueDate: dueDateRaw,
+      priority,
+    });
+    await sendEmail({ to: assignee.email, subject, html });
   }
 
   revalidatePath("/dashboard/tasks");

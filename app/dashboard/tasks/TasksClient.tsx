@@ -236,6 +236,10 @@ export default function TasksClient({
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!description.trim()) {
+      toast.error("Task description is required.");
+      return;
+    }
     if (isOverLimit) {
       toast.error(`Description cannot exceed ${MAX_DESCRIPTION_WORDS} words.`);
       return;
@@ -383,6 +387,7 @@ export default function TasksClient({
               <label className="readout block">Project</label>
               <input
                 name="project"
+                required
                 defaultValue="APTA"
                 className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
               />
@@ -435,6 +440,7 @@ export default function TasksClient({
               <textarea
                 name="description"
                 rows={2}
+                required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Briefly explain the task scope and expected output..."
@@ -450,10 +456,13 @@ export default function TasksClient({
               <label className="readout block">Assignee</label>
               <select
                 name="assignee_id"
+                required
                 defaultValue=""
                 className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
               >
-                <option value="">Unassigned</option>
+                <option value="" disabled>
+                  Select assignee
+                </option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.full_name} ({m.role.replace("_", " ")} •{" "}
@@ -467,6 +476,7 @@ export default function TasksClient({
               <label className="readout block">Priority</label>
               <select
                 name="priority"
+                required
                 defaultValue="medium"
                 className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
               >
@@ -481,6 +491,7 @@ export default function TasksClient({
               <input
                 name="due_date"
                 type="date"
+                required
                 className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
               />
             </div>

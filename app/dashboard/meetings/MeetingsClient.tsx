@@ -41,16 +41,43 @@ export default function MeetingsClient({
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
 
-    setLoading(true);
-    const res = await createMeeting(formData);
-    setLoading(false);
+    const title = String(formData.get("title") ?? "").trim();
+    const scheduledAt = String(formData.get("scheduled_at") ?? "").trim();
+    const meetUrl = String(formData.get("meet_url") ?? "").trim();
+    const tags = formData
+      .getAll("tags")
+      .map((t) => String(t).trim())
+      .filter(Boolean);
 
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Meeting scheduled & team notified.");
-      formRef.current?.reset();
-      router.refresh();
+    if (!title) {
+      toast.error("Title is required.");
+      return;
+    }
+    if (!scheduledAt) {
+      toast.error("Date and time are required.");
+      return;
+    }
+    if (!meetUrl) {
+      toast.error("Google Meet link is required.");
+      return;
+    }
+    if (tags.length === 0) {
+      toast.error("Please select at least one department / team tag.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await createMeeting(formData);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Meeting scheduled & team notified.");
+        formRef.current?.reset();
+        router.refresh();
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -100,12 +127,11 @@ export default function MeetingsClient({
               </div>
 
               <div className="space-y-1.5">
-                <label className="readout block">
-                  Google Meet Link (optional)
-                </label>
+                <label className="readout block">Google Meet Link</label>
                 <input
                   name="meet_url"
                   type="url"
+                  required
                   placeholder="https://meet.google.com/..."
                   className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
                 />
@@ -126,7 +152,9 @@ export default function MeetingsClient({
 
             {/* Department Tagging for Resend Email Segregation */}
             <div className="space-y-2">
-              <label className="readout block">Notify Departments / Teams</label>
+              <label className="readout block">
+                Notify Departments / Teams <span className="text-alert">*</span>
+              </label>
               <div className="flex flex-wrap gap-2">
                 {DEPARTMENT_TAGS.map((tag) => (
                   <label

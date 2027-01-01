@@ -39,15 +39,45 @@ export default function InnovationClient({
     filter === "all" ? ideas : ideas.filter((i) => i.status === filter);
 
   const handleCreate = async (formData: FormData) => {
-    setLoading(true);
-    const res = await createInnovation(formData);
-    setLoading(false);
+    const title = String(formData.get("title") ?? "").trim();
+    const problem = String(formData.get("problem") ?? "").trim();
+    const idea = String(formData.get("idea") ?? "").trim();
+    const tagsRaw = String(formData.get("tags") ?? "").trim();
+    const tags = tagsRaw
+      ? tagsRaw
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
 
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Idea posted to Innovation Lane.");
-      formRef.current?.reset();
+    if (!title) {
+      toast.error("Idea title is required.");
+      return;
+    }
+    if (!problem) {
+      toast.error("Problem statement is required.");
+      return;
+    }
+    if (!idea) {
+      toast.error("Proposed idea is required.");
+      return;
+    }
+    if (tags.length === 0) {
+      toast.error("Please add at least one tag.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await createInnovation(formData);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Idea posted to Innovation Lane.");
+        formRef.current?.reset();
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -91,6 +121,7 @@ export default function InnovationClient({
             <label className="readout block">Tags (comma separated)</label>
             <input
               name="tags"
+              required
               placeholder="ai, ux, apta, automation"
               className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
             />

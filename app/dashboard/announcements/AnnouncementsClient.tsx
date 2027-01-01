@@ -52,16 +52,38 @@ export default function AnnouncementsClient({
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
 
-    setLoading(true);
-    const res = await createAnnouncement(formData);
-    setLoading(false);
+    const title = String(formData.get("title") ?? "").trim();
+    const body = String(formData.get("body") ?? "").trim();
+    const tags = formData
+      .getAll("tags")
+      .map((t) => String(t).trim())
+      .filter(Boolean);
 
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Announcement published.");
-      formRef.current?.reset();
-      router.refresh();
+    if (!title) {
+      toast.error("Title is required.");
+      return;
+    }
+    if (!body) {
+      toast.error("Message is required.");
+      return;
+    }
+    if (tags.length === 0) {
+      toast.error("Please select at least one target tag.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await createAnnouncement(formData);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Announcement published.");
+        formRef.current?.reset();
+        router.refresh();
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -111,7 +133,9 @@ export default function AnnouncementsClient({
             </div>
 
             <div className="space-y-2">
-              <label className="readout block">Target Teams / Roles</label>
+              <label className="readout block">
+                Target Teams / Roles <span className="text-alert">*</span>
+              </label>
               <div className="flex flex-wrap gap-2">
                 {TAG_OPTIONS.map((tag) => (
                   <label

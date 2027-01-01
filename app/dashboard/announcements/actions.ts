@@ -46,12 +46,14 @@ export async function createAnnouncement(formData: FormData) {
     .map((t) => String(t).trim())
     .filter(Boolean);
 
-  const hasAll =
-    !selectedTags.length ||
-    selectedTags.some((t) => t.toLowerCase() === "all");
-  const targetTags = hasAll ? ["all"] : selectedTags;
+  if (!title) return { error: "Title is required." };
+  if (!body) return { error: "Message is required." };
+  if (selectedTags.length === 0) {
+    return { error: "Please select at least one target tag." };
+  }
 
-  if (!title || !body) return { error: "Title and message are required." };
+  const hasAll = selectedTags.some((t) => t.toLowerCase() === "all");
+  const targetTags = hasAll ? ["all"] : selectedTags;
 
   const { error } = await supabase.from("announcements").insert({
     title,

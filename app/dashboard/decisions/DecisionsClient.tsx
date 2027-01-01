@@ -36,15 +36,39 @@ export default function DecisionsClient({
   const [loading, setLoading] = useState(false);
 
   const handleCreate = async (formData: FormData) => {
-    setLoading(true);
-    const res = await createDecision(formData);
-    setLoading(false);
+    const title = String(formData.get("title") ?? "").trim();
+    const category = String(formData.get("category") ?? "").trim();
+    const decision = String(formData.get("decision") ?? "").trim();
+    const reasoning = String(formData.get("reasoning") ?? "").trim();
 
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Decision logged.");
-      formRef.current?.reset();
+    if (!title) {
+      toast.error("Title is required.");
+      return;
+    }
+    if (!category) {
+      toast.error("Please select a category.");
+      return;
+    }
+    if (!decision) {
+      toast.error("Decision summary is required.");
+      return;
+    }
+    if (!reasoning) {
+      toast.error("Reasoning is required.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await createDecision(formData);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Decision logged.");
+        formRef.current?.reset();
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -102,6 +126,7 @@ export default function DecisionsClient({
                   <label className="readout block">Category</label>
                   <select
                     name="category"
+                    required
                     defaultValue="Product"
                     className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
                   >

@@ -42,22 +42,32 @@ export async function createMeeting(formData: FormData) {
   }
 
   const title = String(formData.get("title") ?? "").trim();
-  const scheduledAt = String(formData.get("scheduled_at") ?? "");
-  const meetUrl = String(formData.get("meet_url") ?? "").trim() || null;
+  const scheduledAt = String(formData.get("scheduled_at") ?? "").trim();
+  const meetUrl = String(formData.get("meet_url") ?? "").trim();
   const notesUrl = String(formData.get("notes_url") ?? "").trim() || null;
   const selectedTags = formData
     .getAll("tags")
     .map((t) => String(t).trim())
     .filter(Boolean);
 
-  const hasAll =
-    !selectedTags.length ||
-    selectedTags.some((t) => t.toLowerCase() === "all");
-  const targetTags = hasAll ? ["all"] : selectedTags;
-
-  if (!title || !scheduledAt) {
-    return { error: "Title and date/time are required." };
+  if (!title) {
+    return { error: "Title is required." };
   }
+
+  if (!scheduledAt) {
+    return { error: "Date and time are required." };
+  }
+
+  if (!meetUrl) {
+    return { error: "Google Meet link is required." };
+  }
+
+  if (selectedTags.length === 0) {
+    return { error: "Please select at least one department / team tag." };
+  }
+
+  const hasAll = selectedTags.some((t) => t.toLowerCase() === "all");
+  const targetTags = hasAll ? ["all"] : selectedTags;
 
   const parsedDate = new Date(scheduledAt);
   if (Number.isNaN(parsedDate.getTime())) {
