@@ -100,10 +100,19 @@ export async function createTask(formData: FormData) {
 
   const admin = createAdminClient();
 
-  // Generate readable unique task_code (e.g., APTA-8421)
+  // Generate sequential yearly task_code (e.g., APTA-270001)
   const prefix = buildTaskCodePrefix(project);
-  const shortNum = Math.floor(1000 + Math.random() * 9000);
-  const taskCode = `${prefix}-${shortNum}`;
+  const { data: taskCodeData, error: codeError } = await admin.rpc(
+    "next_task_code",
+    { p_prefix: prefix }
+  );
+
+  if (codeError || !taskCodeData) {
+    console.error("[createTask next_task_code]", codeError?.message);
+    return { error: "Could not generate a unique task code." };
+  }
+
+  const taskCode = String(taskCodeData);
 
   const { error } = await admin.from("tasks").insert({
     title,

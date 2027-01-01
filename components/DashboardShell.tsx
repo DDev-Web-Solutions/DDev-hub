@@ -88,7 +88,7 @@ export default function DashboardShell({
         </aside>
 
         {/* Scrollable right panel */}
-        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8">
+        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden p-2 sm:p-3 md:p-5">
           {/* Mobile / Tablet Page Title (above cards on all pages) */}
           <div className="lg:hidden mb-4">
             <p className="readout text-[10px] leading-none">{meta.eyebrow}</p>

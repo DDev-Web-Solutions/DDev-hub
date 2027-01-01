@@ -23,9 +23,31 @@ export default async function TasksPage() {
     await Promise.all([
       supabase
         .from("tasks")
-        .select(
-          "id, title, description, project, status, priority, due_date, created_at, doc_url, assignee_id, created_by, review_comment, assignee:team_members!tasks_assignee_id_fkey(full_name), creator:team_members!tasks_created_by_fkey(full_name, role)"
-        )
+        .select(`
+          id,
+          title,
+          description,
+          project,
+          status,
+          priority,
+          due_date,
+          created_at,
+          doc_url,
+          assignee_id,
+          created_by,
+          review_comment,
+          is_coding_task,
+          module_name,
+          task_code,
+          github_repo,
+          github_branch,
+          github_pr_url,
+          github_pr_status,
+          last_push_at,
+          assignee:team_members!tasks_assignee_id_fkey(full_name),
+          creator:team_members!tasks_created_by_fkey(full_name, role),
+          notes:task_notes(id, task_id, note_type, body, created_at, author:team_members(full_name))
+        `)
         .order("created_at", { ascending: false }),
       supabase
         .from("team_members")

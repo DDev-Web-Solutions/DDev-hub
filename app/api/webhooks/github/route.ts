@@ -4,7 +4,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-function verifySignature(rawBody: string, signatureHeader: string | null, secret: string) {
+function verifySignature(
+  rawBody: string,
+  signatureHeader: string | null,
+  secret: string
+) {
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
   const expected =
     "sha256=" +
@@ -14,6 +18,22 @@ function verifySignature(rawBody: string, signatureHeader: string | null, secret
   const b = Buffer.from(expected);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+async function logWebhookNote(
+  admin: ReturnType<typeof createAdminClient>,
+  taskId: string,
+  body: string
+) {
+  const { error } = await admin.from("task_notes").insert({
+    task_id: taskId,
+    note_type: "comment",
+    body,
+  });
+
+  if (error) {
+    console.error("[github webhook task_notes insert]", error.message);
+  }
 }
 
 export async function POST(request: Request) {
@@ -69,7 +89,8 @@ export async function POST(request: Request) {
     const count = commits.length;
     if (count === 0) return NextResponse.json({ ok: true, matched: true });
 
-    const latestMsg = commits[commits.length - 1]?.message?.split("\n")[0] || "update";
+    const latestMsg =
+      commits[commits.length - 1]?.message?.split("\n")[0] || "update";
     const pusher = payload.pusher?.name || "someone";
 
     await admin
@@ -77,11 +98,11 @@ export async function POST(request: Request) {
       .update({ last_push_at: new Date().toISOString() })
       .eq("id", task.id);
 
-    await admin.from("task_notes").insert({
-        task_id: task.id,
-        note_type: "comment",
-        body: `Pushed ${count} commit${count > 1 ? "s" : ""} to ${branchName} by ${pusher} — "${latestMsg}"`,
-    });
+    await logWebhookNote(
+      admin,
+      task.id,
+      `Pushed ${count} commit${count > 1 ? "s" : ""} to ${branchName} by ${pusher} — "${latestMsg}"`
+    );
 
     return NextResponse.json({ ok: true, event: "push", taskId: task.id });
   }
@@ -101,34 +122,39 @@ export async function POST(request: Request) {
       .update({ github_pr_status: "open", github_pr_url: prUrl })
       .eq("id", task.id);
 
-    await admin.from("task_notes").insert({
-      task_id: task.id,
-      note_type: "comment",
-      body: `PR #${prNumber} ${action}: "${prTitle}" — ${prUrl}`,
-    });
+    await logWebhookNote(
+      admin,
+      task.id,
+      `PR #${prNumber} ${action}: "${prTitle}" — ${prUrl}`
+    );
   } else if (action === "closed" && pr.merged) {
     await admin
       .from("tasks")
       .update({ github_pr_status: "merged", github_pr_url: prUrl })
       .eq("id", task.id);
 
-    await admin.from("task_notes").insert({
-      task_id: task.id,
-      note_type: "comment",
-      body: `PR #${prNumber} merged into ${pr.base?.ref || "main"} — ${prUrl}`,
-    });
+    await logWebhookNote(
+      admin,
+      task.id,
+      `PR #${prNumber} merged into ${pr.base?.ref || "main"} — ${prUrl}`
+    );
   } else if (action === "closed" && !pr.merged) {
     await admin
       .from("tasks")
       .update({ github_pr_status: "closed", github_pr_url: prUrl })
       .eq("id", task.id);
 
-    await admin.from("task_notes").insert({
-      task_id: task.id,
-      note_type: "comment",
-      body: `PR #${prNumber} closed without merging — ${prUrl}`,
-    });
+    await logWebhookNote(
+      admin,
+      task.id,
+      `PR #${prNumber} closed without merging — ${prUrl}`
+    );
   }
 
-  return NextResponse.json({ ok: true, event: "pull_request", action, taskId: task.id });
+  return NextResponse.json({
+    ok: true,
+    event: "pull_request",
+    action,
+    taskId: task.id,
+  });
 }

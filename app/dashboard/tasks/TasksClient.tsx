@@ -36,6 +36,11 @@ const ROLE_RANK: Record<string, number> = {
   owner: 5,
 };
 
+type PendingAction = {
+  taskId: string;
+  action: "start" | "restart" | "submit" | "accept" | "decline" | "delete";
+} | null;
+
 type Member = {
   id: string;
   full_name: string;
@@ -131,7 +136,14 @@ export default function TasksClient({
   const [description, setDescription] = useState("");
   const [isCodingTask, setIsCodingTask] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null);
+
+  const isRunning = (
+    taskId: string,
+    action?: NonNullable<PendingAction>["action"]
+  ) =>
+    pendingAction?.taskId === taskId &&
+    (action ? pendingAction.action === action : true);
 
   // Submit for Review Modal state
   const [submitTaskTarget, setSubmitTaskTarget] = useState<{
@@ -233,35 +245,43 @@ export default function TasksClient({
     formData.set("is_coding_task", isCodingTask ? "true" : "false");
 
     setLoading(true);
-    const res = await createTask(formData);
-    setLoading(false);
-
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Task created.");
-      formRef.current?.reset();
-      setDescription("");
-      setIsCodingTask(false);
-      setPage(1);
-      router.refresh();
+    try {
+      const res = await createTask(formData);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Task created.");
+        formRef.current?.reset();
+        setDescription("");
+        setIsCodingTask(false);
+        setPage(1);
+        router.refresh();
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleAdvance = async (taskId: string, comment?: string) => {
-    setBusyTaskId(taskId);
-    const res = await advanceTaskStatus(taskId, comment);
-    setBusyTaskId(null);
+  const handleAdvance = async (
+    taskId: string,
+    action: "start" | "restart" | "submit",
+    comment?: string
+  ) => {
+    setPendingAction({ taskId, action });
+    try {
+      const res = await advanceTaskStatus(taskId, comment);
+      if (res?.error) {
+        toast.error(res.error);
+        return;
+      }
 
-    if (res?.error) {
-      toast.error(res.error);
-      return;
+      toast.success("Task status updated.");
+      setSubmitTaskTarget(null);
+      setSubmitNote("");
+      router.refresh();
+    } finally {
+      setPendingAction(null);
     }
-
-    toast.success("Task status updated.");
-    setSubmitTaskTarget(null);
-    setSubmitNote("");
-    router.refresh();
   };
 
   const handleReview = async (
@@ -269,22 +289,24 @@ export default function TasksClient({
     decision: "accept" | "decline",
     note?: string
   ) => {
-    setBusyTaskId(taskId);
-    const res = await reviewTask(taskId, decision, note);
-    setBusyTaskId(null);
-
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success(
-        decision === "accept"
-          ? "Task accepted and marked Done."
-          : "Task declined and sent to Redo."
-      );
-      setDeclineTaskTarget(null);
-      setDeclineNote("");
-      setPrWarningTarget(null);
-      router.refresh();
+    setPendingAction({ taskId, action: decision });
+    try {
+      const res = await reviewTask(taskId, decision, note);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(
+          decision === "accept"
+            ? "Task accepted and marked Done."
+            : "Task declined and sent to Redo."
+        );
+        setDeclineTaskTarget(null);
+        setDeclineNote("");
+        setPrWarningTarget(null);
+        router.refresh();
+      }
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -306,12 +328,17 @@ export default function TasksClient({
   };
 
   const handleDelete = async (taskId: string) => {
-    const res = await deleteTask(taskId);
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success("Task deleted.");
-      router.refresh();
+    setPendingAction({ taskId, action: "delete" });
+    try {
+      const res = await deleteTask(taskId);
+      if (res?.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Task deleted.");
+        router.refresh();
+      }
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -613,7 +640,7 @@ export default function TasksClient({
                         (ROLE_RANK[role] ?? 0) >
                         (ROLE_RANK[task.creator?.role ?? ""] ?? 0);
                       const canReview = isCreator || hasHigherRank;
-                      const isBusy = busyTaskId === task.id;
+                      const isBusy = isRunning(task.id);
                       const notesCount = task.notes?.length ?? 0;
 
                       return (
@@ -760,10 +787,15 @@ export default function TasksClient({
                                       ? "Only the assignee can start this task"
                                       : undefined
                                   }
-                                  onClick={() => handleAdvance(task.id)}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-line bg-raised text-chalk hover:border-volt transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                                  onClick={() => handleAdvance(task.id, "start")}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-line bg-raised text-chalk hover:border-volt transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                 >
-                                  Start Task
+                                  {isRunning(task.id, "start") && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  )}
+                                  {isRunning(task.id, "start")
+                                    ? "Starting..."
+                                    : "Start Task"}
                                 </button>
                               )}
 
@@ -776,10 +808,15 @@ export default function TasksClient({
                                       ? "Only the assignee can restart this task"
                                       : undefined
                                   }
-                                  onClick={() => handleAdvance(task.id)}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                                  onClick={() => handleAdvance(task.id, "restart")}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                 >
-                                  Restart Task
+                                  {isRunning(task.id, "restart") && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  )}
+                                  {isRunning(task.id, "restart")
+                                    ? "Restarting..."
+                                    : "Restart Task"}
                                 </button>
                               )}
 
@@ -800,7 +837,7 @@ export default function TasksClient({
                                     });
                                     setSubmitNote("");
                                   }}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-volt text-ink hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-volt text-ink hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                 >
                                   Submit for Review
                                 </button>
@@ -817,9 +854,14 @@ export default function TasksClient({
                                         : undefined
                                     }
                                     onClick={() => handleAcceptClick(task)}
-                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-volt text-void hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-volt text-void hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                   >
-                                    Accept
+                                    {isRunning(task.id, "accept") && (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    )}
+                                    {isRunning(task.id, "accept")
+                                      ? "Accepting..."
+                                      : "Accept"}
                                   </button>
                                   <button
                                     type="button"
@@ -836,7 +878,7 @@ export default function TasksClient({
                                       });
                                       setDeclineNote("");
                                     }}
-                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                   >
                                     Decline
                                   </button>
@@ -852,11 +894,17 @@ export default function TasksClient({
                               {canDelete && (
                                 <button
                                   type="button"
+                                  disabled={isBusy}
                                   onClick={() => handleDelete(task.id)}
-                                  className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer"
+                                  className="p-1.5 rounded hover:bg-raised text-mute hover:text-alert transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                   title="Delete task"
+                                  aria-label="Delete task"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  {isRunning(task.id, "delete") ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-4 h-4" />
+                                  )}
                                 </button>
                               )}
                             </div>
@@ -915,7 +963,7 @@ export default function TasksClient({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           onClick={() => {
-            if (busyTaskId !== submitTaskTarget.id) {
+            if (!isRunning(submitTaskTarget.id, "submit")) {
               setSubmitTaskTarget(null);
               setSubmitNote("");
             }
@@ -963,7 +1011,7 @@ export default function TasksClient({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                disabled={busyTaskId === submitTaskTarget.id}
+                disabled={isRunning(submitTaskTarget.id, "submit")}
                 onClick={() => {
                   setSubmitTaskTarget(null);
                   setSubmitNote("");
@@ -975,12 +1023,14 @@ export default function TasksClient({
               <button
                 type="button"
                 disabled={
-                  !submitNote.trim() || busyTaskId === submitTaskTarget.id
+                  !submitNote.trim() || isRunning(submitTaskTarget.id, "submit")
                 }
-                onClick={() => handleAdvance(submitTaskTarget.id, submitNote)}
+                onClick={() =>
+                  handleAdvance(submitTaskTarget.id, "submit", submitNote)
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-volt text-ink text-xs font-semibold hover:opacity-90 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {busyTaskId === submitTaskTarget.id ? (
+                {isRunning(submitTaskTarget.id, "submit") ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     Submitting...
@@ -999,7 +1049,9 @@ export default function TasksClient({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           onClick={() => {
-            if (busyTaskId !== prWarningTarget.id) setPrWarningTarget(null);
+            if (!isRunning(prWarningTarget.id, "accept")) {
+              setPrWarningTarget(null);
+            }
           }}
         >
           <div
@@ -1031,7 +1083,7 @@ export default function TasksClient({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                disabled={busyTaskId === prWarningTarget.id}
+                disabled={isRunning(prWarningTarget.id, "accept")}
                 onClick={() => setPrWarningTarget(null)}
                 className="px-3.5 py-1.5 rounded-lg bg-raised border border-line text-xs text-chalk hover:border-volt transition cursor-pointer disabled:opacity-50"
               >
@@ -1039,11 +1091,11 @@ export default function TasksClient({
               </button>
               <button
                 type="button"
-                disabled={busyTaskId === prWarningTarget.id}
+                disabled={isRunning(prWarningTarget.id, "accept")}
                 onClick={() => handleReview(prWarningTarget.id, "accept")}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 text-ink text-xs font-semibold hover:bg-amber-400 transition cursor-pointer disabled:opacity-40"
               >
-                {busyTaskId === prWarningTarget.id ? (
+                {isRunning(prWarningTarget.id, "accept") ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     Approving...
@@ -1062,7 +1114,7 @@ export default function TasksClient({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           onClick={() => {
-            if (busyTaskId !== declineTaskTarget.id) {
+            if (!isRunning(declineTaskTarget.id, "decline")) {
               setDeclineTaskTarget(null);
               setDeclineNote("");
             }
@@ -1104,7 +1156,7 @@ export default function TasksClient({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                disabled={busyTaskId === declineTaskTarget.id}
+                disabled={isRunning(declineTaskTarget.id, "decline")}
                 onClick={() => {
                   setDeclineTaskTarget(null);
                   setDeclineNote("");
@@ -1116,14 +1168,15 @@ export default function TasksClient({
               <button
                 type="button"
                 disabled={
-                  !declineNote.trim() || busyTaskId === declineTaskTarget.id
+                  !declineNote.trim() ||
+                  isRunning(declineTaskTarget.id, "decline")
                 }
                 onClick={() =>
                   handleReview(declineTaskTarget.id, "decline", declineNote)
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-400 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {busyTaskId === declineTaskTarget.id ? (
+                {isRunning(declineTaskTarget.id, "decline") ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     Declining...
@@ -1187,7 +1240,7 @@ export default function TasksClient({
                   <span className="text-chalk">
                     {notesTaskTarget.assignee?.full_name ?? "Unassigned"}
                   </span>{" "}
-                  • Due: {formatDate(notesTaskTarget.due_date)}
+                  · Due: {formatDate(notesTaskTarget.due_date)}
                 </p>
               </div>
               <button
