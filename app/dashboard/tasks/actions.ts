@@ -8,6 +8,12 @@ import {
   taskAssignedEmail,
   taskReviewedEmail,
 } from "@/lib/email";
+import {
+  buildBranchName,
+  buildTaskCodePrefix,
+  createGitHubBranch,
+  slugify,
+} from "@/lib/github";
 
 const MAX_DESCRIPTION_WORDS = 50;
 
@@ -69,9 +75,15 @@ export async function createTask(formData: FormData) {
   const priority = String(formData.get("priority") ?? "medium").trim();
   const dueDateRaw = String(formData.get("due_date") ?? "").trim();
   const docUrlRaw = String(formData.get("doc_url") ?? "").trim();
+  const isCodingTask = String(formData.get("is_coding_task") ?? "") === "true";
+  const moduleNameRaw = String(formData.get("module_name") ?? "").trim();
 
   if (!title) {
     return { error: "Task title is required." };
+  }
+
+  if (isCodingTask && !moduleNameRaw) {
+    return { error: "Module name is required for coding tasks." };
   }
 
   const wordCount = description ? description.split(/\s+/).length : 0;
@@ -82,6 +94,12 @@ export async function createTask(formData: FormData) {
   }
 
   const admin = createAdminClient();
+
+  // Generate readable unique task_code (e.g., APTA-8421)
+  const prefix = buildTaskCodePrefix(project);
+  const shortNum = Math.floor(1000 + Math.random() * 9000);
+  const taskCode = `${prefix}-${shortNum}`;
+
   const { error } = await admin.from("tasks").insert({
     title,
     description: description || null,
@@ -92,6 +110,10 @@ export async function createTask(formData: FormData) {
     due_date: dueDateRaw || null,
     doc_url: docUrlRaw || null,
     created_by: member.id,
+    is_coding_task: isCodingTask,
+    module_name: isCodingTask ? slugify(moduleNameRaw) : null,
+    task_code: taskCode,
+    github_pr_status: "none",
   });
 
   if (error) return { error: error.message };
@@ -151,7 +173,9 @@ export async function advanceTaskStatus(
   const admin = createAdminClient();
   const { data: task, error: fetchError } = await admin
     .from("tasks")
-    .select("id, status, assignee_id")
+    .select(
+      "id, status, project, assignee_id, is_coding_task, module_name, task_code, github_branch"
+    )
     .eq("id", taskId)
     .single();
 
@@ -172,7 +196,11 @@ export async function advanceTaskStatus(
     return { error: "This task is waiting for review or already completed." };
   }
 
-  const updatePayload: { status: string; review_comment?: string | null } = {
+  const updatePayload: {
+    status: string;
+    review_comment?: string | null;
+    github_branch?: string | null;
+  } = {
     status: nextStatus,
   };
 
@@ -186,12 +214,52 @@ export async function advanceTaskStatus(
     updatePayload.review_comment = trimmed;
   }
 
+  // Auto-create GitHub branch for coding tasks when moved to in_progress
+  let branchNoteBody: string | null = null;
+  if (
+    nextStatus === "in_progress" &&
+    task.is_coding_task &&
+    !task.github_branch
+  ) {
+    const firstName = member.full_name?.trim().split(/\s+/)[0] || "dev";
+    const fallbackCode = task.task_code || task.id.slice(0, 8).toUpperCase();
+    const branchName = buildBranchName(
+      task.module_name,
+      fallbackCode,
+      firstName
+    );
+
+    const ghRes = await createGitHubBranch(task.project, branchName);
+    updatePayload.github_branch = branchName;
+
+    if (ghRes.ok) {
+      branchNoteBody = `GitHub branch ready: ${branchName}${
+        ghRes.alreadyExists ? " (already existed on GitHub)" : " (auto-created)"
+      }`;
+    } else {
+      branchNoteBody = `Auto branch creation failed (${ghRes.reason}). Please check if "${branchName}" already exists on GitHub; if not, create it manually using this exact name.`;
+    }
+  }
+
   const { error } = await admin
     .from("tasks")
     .update(updatePayload)
     .eq("id", taskId);
 
   if (error) return { error: error.message };
+
+  // Log GitHub branch creation/fallback note
+  if (branchNoteBody) {
+    const { error: branchNoteError } = await admin.from("task_notes").insert({
+      task_id: taskId,
+      author_id: member.id,
+      note_type: "comment",
+      body: branchNoteBody,
+    });
+    if (branchNoteError) {
+      console.error("[advanceTaskStatus branch note]", branchNoteError.message);
+    }
+  }
 
   // Log submission note in task_notes history
   if (nextStatus === "review" && updatePayload.review_comment) {

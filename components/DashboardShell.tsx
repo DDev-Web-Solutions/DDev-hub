@@ -37,7 +37,7 @@ export default function DashboardShell({
 
   return (
     <div
-      className="h-screen flex flex-col overflow-hidden bg-void text-chalk"
+      className="h-screen flex flex-col overflow-hidden bg-grid text-chalk"
       data-surface="product"
     >
       {/* Fixed Top Bar: Menu button (mobile only) + TopNav */}

@@ -11,6 +11,10 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageSquare,
+  GitBranch,
+  Copy,
+  AlertTriangle,
+  GitPullRequest,
 } from "lucide-react";
 import { toast } from "sonner";
 import MemberAvailabilityTable from "@/components/MemberAvailabilityTable";
@@ -63,6 +67,13 @@ type Task = {
   assignee_id: string | null;
   created_by: string | null;
   review_comment: string | null;
+  is_coding_task?: boolean;
+  module_name?: string | null;
+  task_code?: string | null;
+  github_branch?: string | null;
+  github_pr_url?: string | null;
+  github_pr_status?: "none" | "open" | "merged" | "closed" | null;
+  last_push_at?: string | null;
   assignee?: { full_name: string } | null;
   creator?: { full_name: string; role: string } | null;
   notes?: TaskNote[];
@@ -94,6 +105,13 @@ function formatAvailabilityLabel(status?: string | null) {
   return "Available";
 }
 
+function getPrBadgeClasses(status?: string | null) {
+  if (status === "merged") return "border-volt/50 bg-volt-wash text-volt-ink";
+  if (status === "open") return "border-amber-400/50 bg-amber-400/10 text-amber-300";
+  if (status === "closed") return "border-red-500/50 bg-red-500/10 text-red-400";
+  return "border-line bg-raised text-mute";
+}
+
 export default function TasksClient({
   tasks,
   members,
@@ -110,6 +128,7 @@ export default function TasksClient({
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [description, setDescription] = useState("");
+  const [isCodingTask, setIsCodingTask] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
@@ -127,6 +146,9 @@ export default function TasksClient({
     title: string;
   } | null>(null);
   const [declineNote, setDeclineNote] = useState("");
+
+  // Soft PR-Merge Warning Modal state
+  const [prWarningTarget, setPrWarningTarget] = useState<Task | null>(null);
 
   // Activity Timeline Drawer state
   const [notesTaskTarget, setNotesTaskTarget] = useState<Task | null>(null);
@@ -148,6 +170,8 @@ export default function TasksClient({
       const title = t.title?.toLowerCase() ?? "";
       const desc = t.description?.toLowerCase() ?? "";
       const project = t.project?.toLowerCase() ?? "";
+      const taskCode = t.task_code?.toLowerCase() ?? "";
+      const branch = t.github_branch?.toLowerCase() ?? "";
       const assigneeName =
         (
           t.assignee?.full_name ??
@@ -160,6 +184,8 @@ export default function TasksClient({
         title.includes(query) ||
         desc.includes(query) ||
         project.includes(query) ||
+        taskCode.includes(query) ||
+        branch.includes(query) ||
         assigneeName.includes(query) ||
         creatorName.includes(query)
       );
@@ -203,6 +229,8 @@ export default function TasksClient({
     }
 
     const formData = new FormData(e.currentTarget);
+    formData.set("is_coding_task", isCodingTask ? "true" : "false");
+
     setLoading(true);
     const res = await createTask(formData);
     setLoading(false);
@@ -213,6 +241,7 @@ export default function TasksClient({
       toast.success("Task created.");
       formRef.current?.reset();
       setDescription("");
+      setIsCodingTask(false);
       setPage(1);
       router.refresh();
     }
@@ -253,7 +282,25 @@ export default function TasksClient({
       );
       setDeclineTaskTarget(null);
       setDeclineNote("");
+      setPrWarningTarget(null);
       router.refresh();
+    }
+  };
+
+  const handleAcceptClick = (task: Task) => {
+    if (task.is_coding_task && task.github_pr_status !== "merged") {
+      setPrWarningTarget(task);
+      return;
+    }
+    handleReview(task.id, "accept");
+  };
+
+  const handleCopyBranch = async (branch: string) => {
+    try {
+      await navigator.clipboard.writeText(branch);
+      toast.success("Branch name copied!");
+    } catch {
+      toast.error("Could not copy branch name.");
     }
   };
 
@@ -275,7 +322,20 @@ export default function TasksClient({
           onSubmit={handleCreate}
           className="panel p-6 space-y-4"
         >
-          <h2 className="text-lg font-medium text-chalk">New Task</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-medium text-chalk">New Task</h2>
+
+            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-line bg-raised text-xs text-chalk cursor-pointer hover:border-volt/60 transition">
+              <input
+                type="checkbox"
+                checked={isCodingTask}
+                onChange={(e) => setIsCodingTask(e.target.checked)}
+                className="accent-volt"
+              />
+              <GitBranch className="w-3.5 h-3.5 text-volt" />
+              Coding Task
+            </label>
+          </div>
 
           <fieldset
             disabled={loading}
@@ -299,6 +359,20 @@ export default function TasksClient({
                 className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk focus:outline-none focus:border-volt"
               />
             </div>
+
+            {isCodingTask && (
+              <div className="space-y-1.5 lg:col-span-3">
+                <label className="readout block">
+                  Module Name (used for GitHub branch: moduleName/taskID/firstName)
+                </label>
+                <input
+                  name="module_name"
+                  required={isCodingTask}
+                  placeholder="e.g., auth, apta-portal, hub-tasks, ui"
+                  className="w-full px-3 py-2 rounded-lg bg-raised border border-line text-sm text-chalk font-mono focus:outline-none focus:border-volt"
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5 lg:col-span-3">
               <div className="flex items-center justify-between">
@@ -451,7 +525,7 @@ export default function TasksClient({
             type="text"
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search by task title, description, or member name..."
+            placeholder="Search by task title, task ID, branch, description, or member name..."
             aria-label="Search tasks by title, description, or member name"
             className="w-full pl-9 pr-8 py-2 rounded-lg bg-raised border border-line text-xs text-chalk placeholder:text-mute focus:outline-none focus:border-volt transition"
           />
@@ -535,7 +609,7 @@ export default function TasksClient({
                             {startIndex + idx + 1}
                           </td>
 
-                          <td className="py-3.5 px-4 space-y-1">
+                          <td className="py-3.5 px-4 space-y-1.5">
                             <div className="flex items-center gap-2 flex-wrap">
                               <p className="text-sm font-medium text-chalk">
                                 {task.title}
@@ -552,7 +626,13 @@ export default function TasksClient({
                                 </a>
                               )}
                             </div>
+
                             <div className="flex items-center gap-1.5 flex-wrap">
+                              {task.task_code && (
+                                <span className="font-mono px-1.5 py-0.5 rounded bg-raised border border-line text-chalk text-[10px]">
+                                  {task.task_code}
+                                </span>
+                              )}
                               <span className="readout px-1.5 py-0.5 rounded bg-raised text-mute text-[10px]">
                                 {task.project}
                               </span>
@@ -565,7 +645,34 @@ export default function TasksClient({
                               >
                                 {task.priority}
                               </span>
+                              {task.is_coding_task && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono uppercase ${getPrBadgeClasses(
+                                    task.github_pr_status
+                                  )}`}
+                                >
+                                  <GitPullRequest className="w-2.5 h-2.5" />
+                                  {task.github_pr_status && task.github_pr_status !== "none"
+                                    ? `PR ${task.github_pr_status}`
+                                    : "Code"}
+                                </span>
+                              )}
                             </div>
+
+                            {task.is_coding_task && task.github_branch && (
+                              <div className="inline-flex items-center gap-1.5 max-w-full">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyBranch(task.github_branch!)}
+                                  title="Click to copy branch name"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-raised border border-line text-[10px] font-mono text-volt hover:border-volt/60 transition cursor-pointer truncate max-w-[220px]"
+                                >
+                                  <GitBranch className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="truncate">{task.github_branch}</span>
+                                  <Copy className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                                </button>
+                              </div>
+                            )}
                           </td>
 
                           <td className="py-3.5 px-4 text-xs text-mute leading-relaxed max-w-[240px] space-y-2">
@@ -584,6 +691,8 @@ export default function TasksClient({
                                 ? `${notesCount} note${
                                     notesCount === 1 ? "" : "s"
                                   }`
+                                : task.is_coding_task
+                                ? "Branch & notes"
                                 : "No notes"}
                             </button>
                           </td>
@@ -604,7 +713,6 @@ export default function TasksClient({
                             {formatDate(task.due_date)}
                           </td>
 
-                          {/* Status column: pure state badge only */}
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             <span
                               className={`inline-flex px-2.5 py-1 rounded text-[11px] font-mono uppercase tracking-wider border ${
@@ -621,7 +729,6 @@ export default function TasksClient({
                             </span>
                           </td>
 
-                          {/* Action column: driven by status, blocked for unauthorized users */}
                           <td className="py-3.5 px-4 whitespace-nowrap text-right">
                             <div className="flex items-center justify-end gap-2">
                               {task.status === "todo" && (
@@ -689,9 +796,7 @@ export default function TasksClient({
                                         ? "Only the creator or a higher authority can accept"
                                         : undefined
                                     }
-                                    onClick={() =>
-                                      handleReview(task.id, "accept")
-                                    }
+                                    onClick={() => handleAcceptClick(task)}
                                     className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-volt text-void hover:opacity-90 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                   >
                                     Accept
@@ -743,7 +848,6 @@ export default function TasksClient({
                 </table>
               </div>
 
-              {/* Pagination Footer */}
               {totalPages > 1 && (
                 <div className="px-6 py-3 border-t border-line flex items-center justify-between gap-3">
                   <p className="text-xs text-mute font-mono">
@@ -831,7 +935,7 @@ export default function TasksClient({
               rows={4}
               value={submitNote}
               onChange={(e) => setSubmitNote(e.target.value)}
-              placeholder="e.g., Added rate limiting & error states, pushed to branch feat/tasks-modal..."
+              placeholder="e.g., Added rate limiting & error states, pushed to branch..."
               autoFocus
               className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-xs text-chalk placeholder:text-mute focus:outline-none focus:border-volt transition"
             />
@@ -863,6 +967,69 @@ export default function TasksClient({
                   </>
                 ) : (
                   "Send for Review"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Soft PR-Merge Warning Modal */}
+      {prWarningTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => {
+            if (busyTaskId !== prWarningTarget.id) setPrWarningTarget(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="panel w-full max-w-md p-6 space-y-4 border border-amber-500/40 bg-ink shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h3 className="text-base font-semibold text-chalk">
+                  PR Not Merged Yet
+                </h3>
+                <p className="text-xs text-mute leading-relaxed">
+                  The PR status for{" "}
+                  <span className="font-mono text-chalk">
+                    {prWarningTarget.github_branch || prWarningTarget.task_code}
+                  </span>{" "}
+                  is currently{" "}
+                  <span className="font-mono text-amber-300 uppercase">
+                    {prWarningTarget.github_pr_status || "none"}
+                  </span>
+                  . Do you still want to approve and mark this task as Done?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyTaskId === prWarningTarget.id}
+                onClick={() => setPrWarningTarget(null)}
+                className="px-3.5 py-1.5 rounded-lg bg-raised border border-line text-xs text-chalk hover:border-volt transition cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyTaskId === prWarningTarget.id}
+                onClick={() => handleReview(prWarningTarget.id, "accept")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 text-ink text-xs font-semibold hover:bg-amber-400 transition cursor-pointer disabled:opacity-40"
+              >
+                {busyTaskId === prWarningTarget.id ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Approving...
+                  </>
+                ) : (
+                  "Approve Anyway"
                 )}
               </button>
             </div>
@@ -967,6 +1134,11 @@ export default function TasksClient({
             <div className="p-5 border-b border-line flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
+                  {notesTaskTarget.task_code && (
+                    <span className="font-mono px-1.5 py-0.5 rounded bg-raised border border-line text-chalk text-[10px]">
+                      {notesTaskTarget.task_code}
+                    </span>
+                  )}
                   <span className="readout px-1.5 py-0.5 rounded bg-raised text-mute text-[10px]">
                     {notesTaskTarget.project}
                   </span>
@@ -1008,65 +1180,121 @@ export default function TasksClient({
               </button>
             </div>
 
-            {/* Timeline */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
-              {!notesTaskTarget.notes?.length ? (
-                <p className="text-xs text-mute py-8 text-center">
-                  No review submissions or decline notes logged for this task
-                  yet.
-                </p>
-              ) : (
-                notesTaskTarget.notes.map((note) => {
-                  const isDecline = note.note_type === "decline";
-                  const isSubmission = note.note_type === "submission";
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Branch & Important Note Card for Coding Tasks */}
+              {notesTaskTarget.is_coding_task && (
+                <div className="rounded-xl border border-line bg-raised/60 p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="readout flex items-center gap-1.5 text-chalk">
+                      <GitBranch className="w-3.5 h-3.5 text-volt" />
+                      GitHub Branch
+                    </span>
+                    {notesTaskTarget.github_pr_url && (
+                      <a
+                        href={notesTaskTarget.github_pr_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-mono text-volt hover:underline"
+                      >
+                        <GitPullRequest className="w-3 h-3" />
+                        View PR ({notesTaskTarget.github_pr_status || "open"})
+                      </a>
+                    )}
+                  </div>
 
-                  return (
-                    <div
-                      key={note.id}
-                      className={`rounded-xl border p-3.5 space-y-1.5 ${
-                        isDecline
-                          ? "border-red-500/40 bg-red-500/5"
-                          : isSubmission
-                          ? "border-volt/30 bg-volt-wash/20"
-                          : "border-line bg-raised/40"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-[10px] font-mono uppercase tracking-wider font-semibold ${
-                            isDecline
-                              ? "text-red-400"
-                              : isSubmission
-                              ? "text-volt-ink"
-                              : "text-mute"
-                          }`}
-                        >
-                          {isDecline
-                            ? "Declined → Redo"
-                            : isSubmission
-                            ? "Submitted for Review"
-                            : note.note_type}
-                        </span>
-                        <span className="text-[10px] font-mono text-mute">
-                          {new Date(note.created_at).toLocaleString("en-IN", {
-                            day: "2-digit",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            timeZone: "Asia/Kolkata",
-                          })}
-                        </span>
-                      </div>
-                      <p className="text-xs text-chalk leading-relaxed break-words">
-                        {note.body}
-                      </p>
-                      <p className="text-[11px] text-mute">
-                        — {note.author?.full_name ?? "Team Member"}
-                      </p>
+                  {notesTaskTarget.github_branch ? (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-ink px-2.5 py-2">
+                      <code className="font-mono text-[11px] text-volt break-all">
+                        {notesTaskTarget.github_branch}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyBranch(notesTaskTarget.github_branch!)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-raised border border-line text-[10px] text-chalk hover:border-volt transition cursor-pointer shrink-0"
+                      >
+                        <Copy className="w-3 h-3" />
+                        Copy
+                      </button>
                     </div>
-                  );
-                })
+                  ) : (
+                    <p className="text-[11px] text-mute">
+                      Branch will be generated automatically when the assignee starts this task.
+                    </p>
+                  )}
+
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200 space-y-1">
+                    <p className="font-semibold">Important Branch & Naming Rules</p>
+                    <ul className="list-disc pl-4 space-y-0.5 text-amber-100/90">
+                      <li>If auto-creation fails, check the existing branch list on GitHub first.</li>
+                      <li>If it does not exist, create it manually using the <strong>exact</strong> branch name above.</li>
+                      <li>Format: <code className="font-mono">moduleName/taskID/firstName</code> (lowercase slugs).</li>
+                      <li><strong>Using any other branch name will cause the task to be rejected.</strong></li>
+                      <li>Raise a PR to <code className="font-mono">main</code> from this branch before requesting review.</li>
+                    </ul>
+                  </div>
+                </div>
               )}
+
+              {/* Activity Timeline */}
+              <div className="space-y-3">
+                {!notesTaskTarget.notes?.length ? (
+                  <p className="text-xs text-mute py-6 text-center">
+                    No review submissions, GitHub events, or decline notes logged for this task yet.
+                  </p>
+                ) : (
+                  notesTaskTarget.notes.map((note) => {
+                    const isDecline = note.note_type === "decline";
+                    const isSubmission = note.note_type === "submission";
+
+                    return (
+                      <div
+                        key={note.id}
+                        className={`rounded-xl border p-3.5 space-y-1.5 ${
+                          isDecline
+                            ? "border-red-500/40 bg-red-500/5"
+                            : isSubmission
+                            ? "border-volt/30 bg-volt-wash/20"
+                            : "border-line bg-raised/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                              isDecline
+                                ? "text-red-400"
+                                : isSubmission
+                                ? "text-volt-ink"
+                                : "text-mute"
+                            }`}
+                          >
+                            {isDecline
+                              ? "Declined → Redo"
+                              : isSubmission
+                              ? "Submitted for Review"
+                              : note.note_type}
+                          </span>
+                          <span className="text-[10px] font-mono text-mute">
+                            {new Date(note.created_at).toLocaleString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              timeZone: "Asia/Kolkata",
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-chalk leading-relaxed break-words">
+                          {note.body}
+                        </p>
+                        <p className="text-[11px] text-mute">
+                          — {note.author?.full_name ?? "System / GitHub"}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </aside>
         </div>
