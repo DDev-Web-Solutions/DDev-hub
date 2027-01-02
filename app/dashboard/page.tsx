@@ -4,6 +4,7 @@ import { KpiCard } from "@/components/KpiCard";
 import AvailabilityCard from "@/components/AvailabilityCard";
 import WeeklyDigestCard from "@/components/WeeklyDigestCard";
 import TeamUtilizationTable from "@/components/TeamUtilizationTable";
+import ActivityFeed, { type ActivityItem } from "@/components/ActivityFeed";
 import { Mail, Calendar, ArrowUpRight } from "lucide-react";
 
 // 👉 CHANGE THIS DATE (YYYY-MM-DD) to set where standup counts start from
@@ -35,6 +36,30 @@ type MemberRow = {
 type StandupRow = {
   id: string;
   member_id: string;
+  created_at: string;
+};
+
+type TaskNoteActivityRow = {
+  id: string;
+  task_id: string;
+  note_type: string;
+  body: string;
+  created_at: string;
+  author_id: string | null;
+};
+
+type AnnouncementActivityRow = {
+  id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  created_by: string | null;
+};
+
+type StandupActivityRow = {
+  id: string;
+  member_id: string;
+  today: string;
   created_at: string;
 };
 
@@ -136,6 +161,9 @@ export default async function DashboardPage() {
     { count: meetingsLast7d, error: meetingsCountError },
     { count: meetingsPrev7d, error: meetingsPrevCountError },
     { data: standupsData, error: standupsError },
+    { data: recentNotesData, error: recentNotesError },
+    { data: recentAnnouncementsData, error: recentAnnouncementsError },
+    { data: recentStandupsData, error: recentStandupsError },
   ] = await Promise.all([
     supabase
       .from("team_members")
@@ -169,6 +197,21 @@ export default async function DashboardPage() {
       .from("daily_standups")
       .select("id, member_id, created_at")
       .gte("created_at", `${STANDUP_START_DATE}T00:00:00+05:30`),
+    supabase
+      .from("task_notes")
+      .select("id, task_id, note_type, body, created_at, author_id")
+      .order("created_at", { ascending: false })
+      .limit(6),
+    supabase
+      .from("announcements")
+      .select("id, title, body, created_at, created_by")
+      .order("created_at", { ascending: false })
+      .limit(5),
+    supabase
+      .from("daily_standups")
+      .select("id, member_id, today, created_at")
+      .order("created_at", { ascending: false })
+      .limit(5),
   ]);
 
   if (membersError)
@@ -185,11 +228,76 @@ export default async function DashboardPage() {
     );
   if (standupsError)
     console.error("[Dashboard standupsError]", standupsError.message);
+  if (recentNotesError)
+    console.error("[Dashboard recentNotesError]", recentNotesError.message);
+  if (recentAnnouncementsError)
+    console.error(
+      "[Dashboard recentAnnouncementsError]",
+      recentAnnouncementsError.message
+    );
+  if (recentStandupsError)
+    console.error(
+      "[Dashboard recentStandupsError]",
+      recentStandupsError.message
+    );
 
   const members = (membersData ?? []) as MemberRow[];
   const allTasks = (tasksData ?? []) as TaskRow[];
   const standups = (standupsData ?? []) as StandupRow[];
   const nextMeeting = nextMeetings?.[0] ?? null;
+
+  // Lookup maps for building the unified activity feed
+  const memberNameById = new Map(members.map((m) => [m.id, m.full_name]));
+  const taskTitleById = new Map(allTasks.map((t) => [t.id, t.title]));
+
+  const activityItems: ActivityItem[] = [
+    ...((recentNotesData ?? []) as TaskNoteActivityRow[]).map((n) => ({
+      id: `note-${n.id}`,
+      source: "task_note" as const,
+      title: taskTitleById.get(n.task_id) ?? "Task activity",
+      body: n.body,
+      actor: n.author_id
+        ? memberNameById.get(n.author_id) ?? "Team member"
+        : "GitHub / System",
+      badge:
+        n.note_type === "decline"
+          ? "Declined"
+          : n.note_type === "submission"
+          ? "Review"
+          : "Task Note",
+      href: "/dashboard/tasks",
+      createdAt: n.created_at,
+    })),
+    ...((recentAnnouncementsData ?? []) as AnnouncementActivityRow[]).map(
+      (a) => ({
+        id: `ann-${a.id}`,
+        source: "announcement" as const,
+        title: a.title,
+        body: a.body,
+        actor: a.created_by
+          ? memberNameById.get(a.created_by) ?? "Leadership"
+          : "Leadership",
+        badge: "Announcement",
+        href: "/dashboard/announcements",
+        createdAt: a.created_at,
+      })
+    ),
+    ...((recentStandupsData ?? []) as StandupActivityRow[]).map((s) => ({
+      id: `standup-${s.id}`,
+      source: "standup" as const,
+      title: `${memberNameById.get(s.member_id) ?? "Team member"} checked in`,
+      body: s.today,
+      actor: memberNameById.get(s.member_id) ?? "Team member",
+      badge: "Standup",
+      href: "/dashboard/standups",
+      createdAt: s.created_at,
+    })),
+  ]
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )
+    .slice(0, 12);
 
   const currentMember =
     members.find(
@@ -638,6 +746,9 @@ export default async function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Unified Recent Activity Feed with Unread Indicator */}
+      <ActivityFeed items={activityItems} />
     </div>
   );
 }
