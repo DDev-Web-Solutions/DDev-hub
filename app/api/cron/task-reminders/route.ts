@@ -56,19 +56,20 @@ export async function GET(request: Request) {
       ? task.assignee[0]
       : task.assignee;
     const email = assignee?.email;
+    const assigneeName = assignee?.full_name ?? "assignee";
     const dueDate = task.due_date;
 
     if (!email || !dueDate) continue;
 
-    // Normalize to YYYY-MM-DD string for safe IST date comparison
     const dueDateStr = dueDate.slice(0, 10);
+    const formattedDue = formatISTDate(dueDate);
 
     // 1. Overdue: due_date is before today (IST)
     if (dueDateStr < todayIST && !task.overdue_notified_at) {
       const { subject, html } = taskDeadlineEmail({
         title: task.title,
         project: task.project,
-        dueDate: formatISTDate(dueDate),
+        dueDate: formattedDue,
         type: "overdue",
       });
       await sendEmail({ to: email, subject, html });
@@ -76,6 +77,14 @@ export async function GET(request: Request) {
         .from("tasks")
         .update({ overdue_notified_at: now.toISOString() })
         .eq("id", task.id);
+
+      await admin.from("task_notes").insert({
+        task_id: task.id,
+        author_id: null,
+        note_type: "comment",
+        body: `Auto-reminder sent: Task is overdue (was due ${formattedDue}). Email sent to ${assigneeName}.`,
+      });
+
       overdueSent++;
       continue;
     }
@@ -88,7 +97,7 @@ export async function GET(request: Request) {
       const { subject, html } = taskDeadlineEmail({
         title: task.title,
         project: task.project,
-        dueDate: formatISTDate(dueDate),
+        dueDate: formattedDue,
         type: "due_soon",
       });
       await sendEmail({ to: email, subject, html });
@@ -96,6 +105,16 @@ export async function GET(request: Request) {
         .from("tasks")
         .update({ due_soon_notified_at: now.toISOString() })
         .eq("id", task.id);
+
+      await admin.from("task_notes").insert({
+        task_id: task.id,
+        author_id: null,
+        note_type: "comment",
+        body: `Auto-reminder sent: Task is due ${
+          dueDateStr === todayIST ? "today" : "tomorrow"
+        } (${formattedDue}). Email sent to ${assigneeName}.`,
+      });
+
       dueSoonSent++;
     }
   }

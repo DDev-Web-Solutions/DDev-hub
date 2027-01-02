@@ -15,6 +15,8 @@ import {
   Copy,
   AlertTriangle,
   GitPullRequest,
+  Clock,
+  MailCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import MemberAvailabilityTable from "@/components/MemberAvailabilityTable";
@@ -80,6 +82,8 @@ type Task = {
   github_pr_url?: string | null;
   github_pr_status?: "none" | "open" | "merged" | "closed" | null;
   last_push_at?: string | null;
+  due_soon_notified_at?: string | null;
+  overdue_notified_at?: string | null;
   assignee?: { full_name: string } | null;
   creator?: { full_name: string; role: string } | null;
   notes?: TaskNote[];
@@ -102,6 +106,32 @@ function formatDate(dateStr: string | null) {
     year: "numeric",
     timeZone: "Asia/Kolkata",
   });
+}
+
+function getISTDateKeys() {
+  const now = new Date();
+  const todayIST = now.toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const tomorrowIST = tomorrow.toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
+  return { todayIST, tomorrowIST };
+}
+
+function getDeadlineState(
+  dueDate: string | null,
+  status: string,
+  todayIST: string,
+  tomorrowIST: string
+): "overdue" | "due_today" | "due_tomorrow" | "normal" {
+  if (!dueDate || status === "done") return "normal";
+  const key = dueDate.slice(0, 10);
+  if (key < todayIST) return "overdue";
+  if (key === todayIST) return "due_today";
+  if (key === tomorrowIST) return "due_tomorrow";
+  return "normal";
 }
 
 function formatAvailabilityLabel(status?: string | null) {
@@ -138,6 +168,8 @@ export default function TasksClient({
   const [loading, setLoading] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
 
+  const { todayIST, tomorrowIST } = useMemo(() => getISTDateKeys(), []);
+
   const isRunning = (
     taskId: string,
     action?: NonNullable<PendingAction>["action"]
@@ -173,11 +205,42 @@ export default function TasksClient({
   const descWordCount = countWords(description);
   const isOverLimit = descWordCount > MAX_DESCRIPTION_WORDS;
 
+  const overdueCount = useMemo(
+    () =>
+      tasks.filter(
+        (t) =>
+          getDeadlineState(t.due_date, t.status, todayIST, tomorrowIST) ===
+          "overdue"
+      ).length,
+    [tasks, todayIST, tomorrowIST]
+  );
+
+  const dueSoonCount = useMemo(
+    () =>
+      tasks.filter((t) => {
+        const s = getDeadlineState(t.due_date, t.status, todayIST, tomorrowIST);
+        return s === "due_today" || s === "due_tomorrow";
+      }).length,
+    [tasks, todayIST, tomorrowIST]
+  );
+
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return tasks.filter((t) => {
-      if (filter !== "all" && t.status !== filter) return false;
+      if (filter === "overdue") {
+        if (
+          getDeadlineState(t.due_date, t.status, todayIST, tomorrowIST) !==
+          "overdue"
+        )
+          return false;
+      } else if (filter === "due_soon") {
+        const s = getDeadlineState(t.due_date, t.status, todayIST, tomorrowIST);
+        if (s !== "due_today" && s !== "due_tomorrow") return false;
+      } else if (filter !== "all" && t.status !== filter) {
+        return false;
+      }
+
       if (!query) return true;
 
       const title = t.title?.toLowerCase() ?? "";
@@ -203,7 +266,7 @@ export default function TasksClient({
         creatorName.includes(query)
       );
     });
-  }, [tasks, members, filter, search]);
+  }, [tasks, members, filter, search, todayIST, tomorrowIST]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTasks.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -571,6 +634,35 @@ export default function TasksClient({
                 {status.replace("_", " ")}
               </button>
             ))}
+
+            {overdueCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handleFilterChange("overdue")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
+                  filter === "overdue"
+                    ? "bg-red-500 text-white font-medium"
+                    : "bg-red-500/10 border border-red-500/40 text-red-400 hover:bg-red-500/20"
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                Overdue ({overdueCount})
+              </button>
+            )}
+
+            {dueSoonCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handleFilterChange("due_soon")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono uppercase tracking-wider transition cursor-pointer ${
+                  filter === "due_soon"
+                    ? "bg-amber-400 text-ink font-medium"
+                    : "bg-amber-400/10 border border-amber-400/40 text-amber-300 hover:bg-amber-400/20"
+                }`}
+              >
+                Due Soon ({dueSoonCount})
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -645,6 +737,12 @@ export default function TasksClient({
                   <tbody className="divide-y divide-line">
                     {paginatedTasks.map((task, idx) => {
                       const isRedo = task.status === "redo";
+                      const deadlineState = getDeadlineState(
+                        task.due_date,
+                        task.status,
+                        todayIST,
+                        tomorrowIST
+                      );
                       const isAssignee = task.assignee_id === currentMember.id;
                       const isCreator = task.created_by === currentMember.id;
                       const hasHigherRank =
@@ -660,6 +758,10 @@ export default function TasksClient({
                           className={`align-top transition ${
                             isRedo
                               ? "bg-red-500/5 border-l-2 border-l-red-500"
+                              : deadlineState === "overdue"
+                              ? "bg-red-500/[0.03] border-l-2 border-l-red-500/80"
+                              : deadlineState === "due_today"
+                              ? "bg-amber-400/[0.03] border-l-2 border-l-amber-400/70"
                               : "hover:bg-raised/30"
                           }`}
                         >
@@ -710,7 +812,8 @@ export default function TasksClient({
                                   )}`}
                                 >
                                   <GitPullRequest className="w-2.5 h-2.5" />
-                                  {task.github_pr_status && task.github_pr_status !== "none"
+                                  {task.github_pr_status &&
+                                  task.github_pr_status !== "none"
                                     ? `PR ${task.github_pr_status}`
                                     : "Code"}
                                 </span>
@@ -721,12 +824,16 @@ export default function TasksClient({
                               <div className="inline-flex items-center gap-1.5 max-w-full">
                                 <button
                                   type="button"
-                                  onClick={() => handleCopyBranch(task.github_branch!)}
+                                  onClick={() =>
+                                    handleCopyBranch(task.github_branch!)
+                                  }
                                   title="Click to copy branch name"
                                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-raised border border-line text-[10px] font-mono text-volt hover:border-volt/60 transition cursor-pointer truncate max-w-[220px]"
                                 >
                                   <GitBranch className="w-2.5 h-2.5 shrink-0" />
-                                  <span className="truncate">{task.github_branch}</span>
+                                  <span className="truncate">
+                                    {task.github_branch}
+                                  </span>
                                   <Copy className="w-2.5 h-2.5 shrink-0 opacity-70" />
                                 </button>
                               </div>
@@ -767,8 +874,53 @@ export default function TasksClient({
                             {formatDate(task.created_at)}
                           </td>
 
-                          <td className="py-3.5 px-4 text-xs text-mute whitespace-nowrap font-mono">
-                            {formatDate(task.due_date)}
+                          <td className="py-3.5 px-4 text-xs whitespace-nowrap font-mono space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={
+                                  deadlineState === "overdue"
+                                    ? "text-red-400 font-semibold"
+                                    : deadlineState === "due_today"
+                                    ? "text-amber-300 font-semibold"
+                                    : "text-mute"
+                                }
+                              >
+                                {formatDate(task.due_date)}
+                              </span>
+                              {(task.overdue_notified_at ||
+                                task.due_soon_notified_at) && (
+                                <span
+                                  title={
+                                    task.overdue_notified_at
+                                      ? `Overdue reminder sent ${formatDate(
+                                          task.overdue_notified_at
+                                        )}`
+                                      : `Due-soon reminder sent ${formatDate(
+                                          task.due_soon_notified_at!
+                                        )}`
+                                  }
+                                  className="text-mute hover:text-chalk"
+                                >
+                                  <MailCheck className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+
+                            {deadlineState === "overdue" && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-red-500/40 bg-red-500/15 text-red-400 text-[10px] font-mono uppercase tracking-wider">
+                                Overdue
+                              </span>
+                            )}
+                            {deadlineState === "due_today" && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-400/15 text-amber-300 text-[10px] font-mono uppercase tracking-wider">
+                                Due today
+                              </span>
+                            )}
+                            {deadlineState === "due_tomorrow" && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-400/30 bg-amber-400/10 text-amber-200 text-[10px] font-mono uppercase tracking-wider">
+                                Due tomorrow
+                              </span>
+                            )}
                           </td>
 
                           <td className="py-3.5 px-4 whitespace-nowrap">
@@ -819,7 +971,9 @@ export default function TasksClient({
                                       ? "Only the assignee can restart this task"
                                       : undefined
                                   }
-                                  onClick={() => handleAdvance(task.id, "restart")}
+                                  onClick={() =>
+                                    handleAdvance(task.id, "restart")
+                                  }
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-500/60 text-red-400 hover:bg-red-500/10 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                 >
                                   {isRunning(task.id, "restart") && (
@@ -1294,7 +1448,9 @@ export default function TasksClient({
                       </code>
                       <button
                         type="button"
-                        onClick={() => handleCopyBranch(notesTaskTarget.github_branch!)}
+                        onClick={() =>
+                          handleCopyBranch(notesTaskTarget.github_branch!)
+                        }
                         className="inline-flex items-center gap-1 px-2 py-1 rounded bg-raised border border-line text-[10px] text-chalk hover:border-volt transition cursor-pointer shrink-0"
                       >
                         <Copy className="w-3 h-3" />
@@ -1303,18 +1459,41 @@ export default function TasksClient({
                     </div>
                   ) : (
                     <p className="text-[11px] text-mute">
-                      Branch will be generated automatically when the assignee starts this task.
+                      Branch will be generated automatically when the assignee
+                      starts this task.
                     </p>
                   )}
 
                   <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200 space-y-1">
-                    <p className="font-semibold">Important Branch & Naming Rules</p>
+                    <p className="font-semibold">
+                      Important Branch & Naming Rules
+                    </p>
                     <ul className="list-disc pl-4 space-y-0.5 text-amber-100/90">
-                      <li>If auto-creation fails, check the existing branch list on GitHub first.</li>
-                      <li>If it does not exist, create it manually using the <strong>exact</strong> branch name above.</li>
-                      <li>Format: <code className="font-mono">moduleName/taskID/firstName</code> (lowercase slugs).</li>
-                      <li><strong>Using any other branch name will cause the task to be rejected.</strong></li>
-                      <li>Raise a PR to <code className="font-mono">main</code> from this branch before requesting review.</li>
+                      <li>
+                        If auto-creation fails, check the existing branch list
+                        on GitHub first.
+                      </li>
+                      <li>
+                        If it does not exist, create it manually using the{" "}
+                        <strong>exact</strong> branch name above.
+                      </li>
+                      <li>
+                        Format:{" "}
+                        <code className="font-mono">
+                          moduleName/taskID/firstName
+                        </code>{" "}
+                        (lowercase slugs).
+                      </li>
+                      <li>
+                        <strong>
+                          Using any other branch name will cause the task to be
+                          rejected.
+                        </strong>
+                      </li>
+                      <li>
+                        Raise a PR to <code className="font-mono">main</code>{" "}
+                        from this branch before requesting review.
+                      </li>
                     </ul>
                   </div>
                 </div>
@@ -1324,7 +1503,8 @@ export default function TasksClient({
               <div className="space-y-3">
                 {!notesTaskTarget.notes?.length ? (
                   <p className="text-xs text-mute py-6 text-center">
-                    No review submissions, GitHub events, or decline notes logged for this task yet.
+                    No review submissions, GitHub events, or decline notes
+                    logged for this task yet.
                   </p>
                 ) : (
                   notesTaskTarget.notes.map((note) => {
